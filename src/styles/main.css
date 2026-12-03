@@ -204,8 +204,19 @@ body,
 
 .panel-footer {
   margin-top: auto;
+  padding-top: 8px;
   display: flex;
+  flex-direction: column;
   gap: 8px;
+}
+
+.preset-row {
+  display: flex;
+  gap: 6px;
+}
+
+.preset-row .el-button + .el-button {
+  margin-left: 0;
 }
 
 .canvas-stage {

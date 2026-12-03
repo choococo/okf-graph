@@ -48,7 +48,7 @@ describe("Pinia graph store & sample datasets", () => {
 
   it("loads demo brain, filters by type, selects, edits, and computes impact", async () => {
     const store = useGraphStore();
-    store.loadDemo();
+    store.loadPreset("sample");
     expect(store.sourceMode).toBe("demo");
     expect(store.filteredGraph.nodes.length).toBe(DEMO_GRAPH.nodes.length);
 

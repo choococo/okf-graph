@@ -151,15 +151,22 @@ onMounted(() => {
       </div>
 
       <div class="panel-footer">
-        <el-button size="small" :icon="Aim" @click="fitView">Fit Camera</el-button>
-        <el-button
-          v-if="store.sourceMode !== 'demo'"
-          size="small"
-          :icon="Refresh"
-          @click="store.loadDemo"
-        >
-          Demo
+        <el-button size="small" :icon="Aim" style="width: 100%" @click="fitView">
+          Fit Camera
         </el-button>
+        <div class="preset-row">
+          <el-button size="small" style="flex: 1" @click="store.loadPreset('enterprise')">
+            Enterprise
+          </el-button>
+          <el-button
+            size="small"
+            :icon="Refresh"
+            style="flex: 1"
+            @click="store.loadPreset('personal')"
+          >
+            Personal
+          </el-button>
+        </div>
       </div>
     </aside>
 

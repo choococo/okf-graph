@@ -13,6 +13,22 @@
 
 ---
 
+## 界面预览
+
+### 2D 知识图谱与节点检查器
+
+![OKF Graph 2D 视图与节点检查器](./docs/images/graph-2d-inspector.png)
+
+### N-hop 变更影响分析（Blast Radius）
+
+![OKF Graph 影响分析视图](./docs/images/graph-impact.png)
+
+### 3D WebGL 立体图谱（Three.js）
+
+![OKF Graph 3D WebGL 视图](./docs/images/graph-3d.png)
+
+---
+
 ## 核心特性
 
 - **纯前端现代 Vue 3 工程**：采用 Pinia 状态管理、Vue Router（Hash 路由：`#/`、`#/lint`、`#/schema`）、Element Plus + Icons 与原生深浅双主题联动。

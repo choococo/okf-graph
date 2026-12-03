@@ -13,6 +13,22 @@ Pure frontend **2D & 3D Knowledge Graph Studio** for **Open Knowledge Format (OK
 
 ---
 
+## Screenshots
+
+### 2D Knowledge Graph & Node Inspector
+
+![OKF Graph 2D View & Node Inspector](./docs/images/graph-2d-inspector.png)
+
+### N-hop Blast Radius (Impact Analysis)
+
+![OKF Graph Blast Radius Impact](./docs/images/graph-impact.png)
+
+### 3D WebGL View (Three.js)
+
+![OKF Graph 3D WebGL View](./docs/images/graph-3d.png)
+
+---
+
 ## Features
 
 - **Pure Vue 3 + TypeScript Architecture**: Powered by Pinia state management, Vue Router (Hash mode: `#/`, `#/lint`, `#/schema`), and Element Plus + Icons with native dark/light theme sync.

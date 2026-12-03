@@ -76,10 +76,7 @@ async function handleFileChange(event: Event): Promise<void> {
 
 onMounted(async () => {
   store.applyTheme(store.theme);
-  const mode = await store.initGraph();
-  if (mode === "demo") {
-    ElMessage.info("Loaded built-in OKF Sample Brain (use Import to open your own Graph JSON)");
-  }
+  await store.initGraph();
 });
 </script>
 

@@ -1,5 +1,7 @@
 import { computed, ref } from "vue";
 import { defineStore } from "pinia";
+import enterpriseSample from "../../examples/enterprise-brain.graph.json";
+import personalSample from "../../examples/personal-coding-memory.graph.json";
 import { computeLocalImpact, DEMO_GRAPH, DEMO_LINT, DEMO_MARKDOWN } from "@/data/demoBrain";
 import {
   fetchGraphApi,
@@ -97,17 +99,28 @@ export const useGraphStore = defineStore("okf-graph", () => {
   }
 
   async function initGraph(): Promise<DataSourceMode> {
-    try {
-      rawGraph.value = await fetchGraphApi(includeSources.value, includeJournals.value);
-      sourceMode.value = "api";
-      lintReport.value = await fetchLintApi().catch(() => null);
-      return "api";
-    } catch {
-      rawGraph.value = structuredClone(DEMO_GRAPH);
-      sourceMode.value = "demo";
-      lintReport.value = structuredClone(DEMO_LINT);
-      return "demo";
+    const apiBase = (import.meta.env.VITE_API_BASE as string | undefined)?.trim();
+    if (apiBase) {
+      try {
+        rawGraph.value = await fetchGraphApi(includeSources.value, includeJournals.value);
+        sourceMode.value = "api";
+        lintReport.value = await fetchLintApi().catch(() => null);
+        return "api";
+      } catch {
+        // Fall through to bundled demo dataset
+      }
     }
+    rawGraph.value = structuredClone(enterpriseSample as unknown as GraphExport);
+    sourceMode.value = "demo";
+    lintReport.value = {
+      root: rawGraph.value.root,
+      files_checked: rawGraph.value.stats.node_count,
+      error_count: 0,
+      warning_count: 1,
+      errors: [],
+      warnings: DEMO_LINT.warnings,
+    };
+    return "demo";
   }
 
   async function refreshFromApi(): Promise<void> {
@@ -116,12 +129,40 @@ export const useGraphStore = defineStore("okf-graph", () => {
     lintReport.value = await fetchLintApi().catch(() => lintReport.value);
   }
 
-  function loadDemo(): void {
-    rawGraph.value = structuredClone(DEMO_GRAPH);
-    lintReport.value = structuredClone(DEMO_LINT);
-    sourceMode.value = "demo";
+  function loadPreset(preset: "sample" | "enterprise" | "personal"): void {
+    if (preset === "enterprise") {
+      rawGraph.value = structuredClone(enterpriseSample as unknown as GraphExport);
+      sourceMode.value = "demo";
+      lintReport.value = {
+        root: rawGraph.value.root,
+        files_checked: rawGraph.value.stats.node_count,
+        error_count: 0,
+        warning_count: 1,
+        errors: [],
+        warnings: DEMO_LINT.warnings,
+      };
+    } else if (preset === "personal") {
+      rawGraph.value = structuredClone(personalSample as unknown as GraphExport);
+      sourceMode.value = "demo";
+      lintReport.value = {
+        root: rawGraph.value.root,
+        files_checked: rawGraph.value.stats.node_count,
+        error_count: 0,
+        warning_count: 0,
+        errors: [],
+        warnings: [],
+      };
+    } else {
+      rawGraph.value = structuredClone(DEMO_GRAPH);
+      lintReport.value = structuredClone(DEMO_LINT);
+      sourceMode.value = "demo";
+    }
     clearSelection();
     clearImpact();
+  }
+
+  function loadDemo(): void {
+    loadPreset("enterprise");
   }
 
   function importGraphJson(parsed: GraphExport): void {
@@ -148,9 +189,26 @@ export const useGraphStore = defineStore("okf-graph", () => {
 
     const node = rawGraph.value?.nodes.find((n) => n.id === nodeId);
     if (!node) return;
+    const fallbackMd = [
+      `---`,
+      `type: ${node.type}`,
+      `title: ${node.label}`,
+      `owner: ${node.owner || "team"}`,
+      `updated_at: ${node.updated_at || "2026-12-03"}`,
+      `tags: [${node.tags.join(", ")}]`,
+      `---`,
+      `# ${node.label}`,
+      ``,
+      `Concept node \`${node.id}\` in group **${node.group}**.`,
+      ``,
+      `## Related Links`,
+      ...(rawGraph.value?.links ?? [])
+        .filter((l) => endpointId(l.source) === node.id)
+        .map((l) => `- [[${endpointId(l.target)}]]`),
+    ].join("\n");
     const content =
       sourceMode.value === "demo"
-        ? (demoDrafts.value[node.id] ?? `# ${node.label}\n`)
+        ? (demoDrafts.value[node.id] ?? fallbackMd)
         : `# ${node.label}\n\n_Imported Graph JSON mode (read-only). Connect to an OKF API backend to edit Markdown live._`;
 
     activeDetail.value = {
@@ -240,6 +298,7 @@ export const useGraphStore = defineStore("okf-graph", () => {
     clearSelection,
     initGraph,
     refreshFromApi,
+    loadPreset,
     loadDemo,
     importGraphJson,
     selectNode,

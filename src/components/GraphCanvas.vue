@@ -4,7 +4,9 @@ import ForceGraph from "force-graph";
 import ForceGraph3D from "3d-force-graph";
 import type { GraphEdge, GraphNode } from "@/types/graph";
 import {
+  createStarfield,
   createThreeNodeObject,
+  draw2DNodeLabel,
   endpointId,
   resolveLinkColor,
   resolveNodeColor,
@@ -94,11 +96,14 @@ function refreshVisuals(): void {
         const l = raw as GraphEdge;
         const s = endpointId(l.source);
         const t = endpointId(l.target);
-        return s === props.selectedNodeId ||
+        if (
+          s === props.selectedNodeId ||
           t === props.selectedNodeId ||
           s === props.impactTargetId
-          ? 2
-          : 0;
+        ) {
+          return 3;
+        }
+        return l.relation === "link" ? 1 : 0;
       });
   }
 }
@@ -130,22 +135,43 @@ function renderActiveGraph(): void {
             node.id === props.selectedNodeId ||
             node.id === props.impactTargetId ||
             props.impactHopsMap.has(node.id);
-          if (globalScale < 1.1 && !isHighlight && (node.val || 1) < 3) return;
-          const label = node.label || node.id;
-          const fontSize = Math.max(10, 12 / globalScale);
-          ctx.font = `${isHighlight ? "600 " : ""}${fontSize}px -apple-system, sans-serif`;
-          ctx.textAlign = "center";
-          ctx.textBaseline = "top";
-          ctx.fillStyle = props.theme === "light" ? "#0f172a" : "#e2e8f0";
-          ctx.fillText(
-            label,
+          const radius = Math.sqrt(Math.max(2, node.val || 1)) * 4;
+          if (isHighlight) {
+            ctx.save();
+            ctx.beginPath();
+            ctx.arc(node.x ?? 0, node.y ?? 0, radius + 3.5 / globalScale, 0, Math.PI * 2);
+            ctx.strokeStyle =
+              node.id === props.impactTargetId
+                ? "rgba(239, 68, 68, 0.9)"
+                : "rgba(56, 189, 248, 0.9)";
+            ctx.lineWidth = Math.max(1.2, 2.2 / globalScale);
+            ctx.stroke();
+            ctx.restore();
+          }
+          if (globalScale < 0.95 && !isHighlight && (node.val || 1) < 6) return;
+          const rawLabel = node.label || node.id;
+          const maxChars = isHighlight ? 26 : 18;
+          const displayLabel =
+            rawLabel.length > maxChars ? `${rawLabel.slice(0, maxChars - 1)}…` : rawLabel;
+          draw2DNodeLabel(
+            ctx,
+            displayLabel,
             node.x ?? 0,
-            (node.y ?? 0) + Math.sqrt(Math.max(2, node.val || 1)) * 4 + 2
+            node.y ?? 0,
+            radius,
+            globalScale,
+            isHighlight,
+            props.theme
           );
+        })
+        .onEngineStop(() => {
+          if (!props.selectedNodeId) fg2d?.zoomToFit(350, 56);
         })
         .onNodeClick((node) => {
           emit("select-node", node.id);
         });
+      fg2d.d3Force("charge")?.strength(-300);
+      fg2d.d3Force("link")?.distance(78);
     }
     fg2d.width(rect.width).height(rect.height).graphData(data);
   } else if (props.mode === "3d" && el3d.value) {
@@ -169,11 +195,20 @@ function renderActiveGraph(): void {
         )
         .linkDirectionalArrowLength(3.5)
         .linkDirectionalArrowRelPos(1)
-        .linkDirectionalParticleSpeed(0.006)
+        .linkDirectionalParticleSpeed(0.005)
+        .linkDirectionalParticleWidth(1.6)
+        .onEngineStop(() => {
+          if (!props.selectedNodeId) fg3d?.zoomToFit(400, 60);
+        })
         .onNodeClick((raw) => {
           const node = raw as GraphNode;
           if (node.id) emit("select-node", node.id);
         });
+      fg3d.d3Force("charge")?.strength(-180);
+      const scene = fg3d.scene?.();
+      if (scene && !scene.getObjectByName("okf-starfield")) {
+        scene.add(createStarfield(520));
+      }
     }
     fg3d.width(rect.width).height(rect.height).graphData(data);
     refreshVisuals();
