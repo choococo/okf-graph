@@ -9,7 +9,7 @@
 
 Pure frontend **2D & 3D Knowledge Graph Studio** for **Open Knowledge Format (OKF)** built with **Vue 3 + TypeScript + Vite + Pinia + Vue Router (Hash) + Element Plus + Three.js**.
 
-`okf-graph` consumes the standard Graph JSON v0.1.0 contract exported by [`okf-sdk`](https://github.com/choococo/okf-sdk) (or any compatible OKF backend API) and provides an interactive 2D/3D knowledge graph explorer with N-hop Blast Radius highlighting, clickable `[[wiki-links]]`, Markdown preview/editing, and lint diagnostics.
+`okf-graph` consumes the standard Graph JSON v0.1.0 contract exported by [`okf-core`](https://github.com/choococo/okf-core) (or any compatible OKF backend API) and provides an interactive 2D/3D knowledge graph explorer with N-hop Blast Radius highlighting, clickable `[[wiki-links]]`, Markdown preview/editing, and lint diagnostics.
 
 ---
 
@@ -82,7 +82,7 @@ npm run build         # Typecheck + production build to dist/
 ## References
 
 - [Open Knowledge Format (OKF) Specification](https://github.com/open-knowledge-format/open-knowledge-format)
-- [okf-sdk](https://github.com/choococo/okf-sdk)
+- [okf-core](https://github.com/choococo/okf-core)
 - [okf-memory](https://github.com/choococo/okf-memory)
 - [okf-skill](https://github.com/choococo/okf-skill)
 

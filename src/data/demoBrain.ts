@@ -31,7 +31,7 @@ tags: [architecture, core]
 
 All services follow strict contract boundaries:
 
-1. Core format engine: \`okf-sdk\`
+1. Core format engine: \`okf-core\`
 2. Multi-layer agent memory: \`okf-memory\` (see [[policies/memory_hygiene]])
 3. Auth & RBAC enforcement: [[architecture/auth]]
 4. Release pipeline: [[runbooks/deploy]]

@@ -9,7 +9,7 @@
 
 基于 **Vue 3 + TypeScript + Vite + Pinia + Vue Router（Hash 模式）+ Element Plus + Three.js** 构建的纯前端 **OKF 2D / 3D 知识图谱工作台**。
 
-`okf-graph` 直接消费 [`okf-sdk`](https://github.com/choococo/okf-sdk) 导出的标准 Graph JSON v0.1.0（或任意兼容 OKF 契约的后端服务），提供 2D/3D 无缝切换、N-hop 变更影响高亮、可点击 `[[双链]]`、Markdown 预览编辑与 Lint 体检视图。
+`okf-graph` 直接消费 [`okf-core`](https://github.com/choococo/okf-core) 导出的标准 Graph JSON v0.1.0（或任意兼容 OKF 契约的后端服务），提供 2D/3D 无缝切换、N-hop 变更影响高亮、可点击 `[[双链]]`、Markdown 预览编辑与 Lint 体检视图。
 
 ---
 
@@ -82,7 +82,7 @@ npm run build         # 类型检查 + 生产构建（输出到 dist/）
 ## 参考链接
 
 - [Open Knowledge Format (OKF) 官方规范](https://github.com/open-knowledge-format/open-knowledge-format)
-- [okf-sdk](https://github.com/choococo/okf-sdk)
+- [okf-core](https://github.com/choococo/okf-core)
 - [okf-memory](https://github.com/choococo/okf-memory)
 - [okf-skill](https://github.com/choococo/okf-skill)
 
