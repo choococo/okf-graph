@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import * as THREE from "three";
 import ForceGraph from "force-graph";
 import ForceGraph3D from "3d-force-graph";
 import type { GraphEdge, GraphNode } from "@/types/graph";
 import {
-  createStarfield,
   createThreeNodeObject,
+  disposeThreeCaches,
   draw2DNodeLabel,
   endpointId,
   resolveLinkColor,
@@ -29,6 +30,7 @@ const emit = defineEmits<{
 const stageRef = ref<HTMLDivElement | null>(null);
 const el2d = ref<HTMLDivElement | null>(null);
 const el3d = ref<HTMLDivElement | null>(null);
+const hoveredNodeId = ref<string | null>(null);
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 let fg2d: any = null;
@@ -36,8 +38,31 @@ let fg2d: any = null;
 let fg3d: any = null;
 let resizeObserver: ResizeObserver | null = null;
 
+// Precomputed adjacency map for O(1) hover neighborhood highlight
+const adjacencyMap = computed(() => {
+  const map = new Map<string, Set<string>>();
+  for (const link of props.links) {
+    const s = endpointId(link.source);
+    const t = endpointId(link.target);
+    if (!map.has(s)) map.set(s, new Set());
+    if (!map.has(t)) map.set(t, new Set());
+    map.get(s)!.add(t);
+    map.get(t)!.add(s);
+  }
+  return map;
+});
+
+function getHoverNeighbors(): Set<string> | null {
+  if (!hoveredNodeId.value || props.impactTargetId) return null;
+  const set = new Set<string>([hoveredNodeId.value]);
+  for (const nb of adjacencyMap.value.get(hoveredNodeId.value) ?? []) {
+    set.add(nb);
+  }
+  return set;
+}
+
 function getCanvasBg(): string {
-  return props.theme === "light" ? "#f8fafc" : "#060b16";
+  return props.theme === "light" ? "#f7f6f3" : "#111214";
 }
 
 function cloneGraphData(): { nodes: GraphNode[]; links: GraphEdge[] } {
@@ -54,32 +79,75 @@ function cloneGraphData(): { nodes: GraphNode[]; links: GraphEdge[] } {
 
 function buildThreeNode(raw: unknown) {
   const node = raw as GraphNode;
+  const hoverSet = getHoverNeighbors();
   const color = resolveNodeColor(
     node,
     props.selectedNodeId,
     props.impactTargetId,
-    props.impactHopsMap
+    props.impactHopsMap,
+    props.theme,
+    hoverSet
   );
   const isHighlighted =
     node.id === props.selectedNodeId ||
+    node.id === hoveredNodeId.value ||
     node.id === props.impactTargetId ||
     props.impactHopsMap.has(node.id);
-  const isDimmed = Boolean(props.impactTargetId) && !isHighlighted;
+  const isDimmed =
+    (Boolean(props.impactTargetId) && !isHighlighted) ||
+    (Boolean(hoverSet) && !hoverSet!.has(node.id));
   return createThreeNodeObject(node, color, isHighlighted, isDimmed, props.theme);
+}
+
+function syncThreeFog(): void {
+  const scene = fg3d?.scene?.();
+  if (scene) {
+    scene.fog = new THREE.FogExp2(getCanvasBg(), 0.0014);
+  }
 }
 
 function refreshVisuals(): void {
   const bg = getCanvasBg();
+  const hoverSet = getHoverNeighbors();
+
   if (fg2d) {
     fg2d
       .backgroundColor(bg)
       .nodeColor((n: GraphNode) =>
-        resolveNodeColor(n, props.selectedNodeId, props.impactTargetId, props.impactHopsMap)
+        resolveNodeColor(
+          n,
+          props.selectedNodeId,
+          props.impactTargetId,
+          props.impactHopsMap,
+          props.theme,
+          hoverSet
+        )
       )
       .linkColor((l: GraphEdge) =>
-        resolveLinkColor(l, props.selectedNodeId, props.impactTargetId, props.impactHopsMap)
-      );
+        resolveLinkColor(
+          l,
+          props.selectedNodeId,
+          props.impactTargetId,
+          props.impactHopsMap,
+          props.theme,
+          hoveredNodeId.value
+        )
+      )
+      .linkWidth((l: GraphEdge) => {
+        const s = endpointId(l.source);
+        const t = endpointId(l.target);
+        if (
+          s === hoveredNodeId.value ||
+          t === hoveredNodeId.value ||
+          s === props.selectedNodeId ||
+          t === props.selectedNodeId
+        ) {
+          return 1.8;
+        }
+        return 1;
+      });
   }
+
   if (fg3d) {
     fg3d
       .backgroundColor(bg)
@@ -89,22 +157,22 @@ function refreshVisuals(): void {
           raw as GraphEdge,
           props.selectedNodeId,
           props.impactTargetId,
-          props.impactHopsMap
+          props.impactHopsMap,
+          props.theme,
+          hoveredNodeId.value
         )
       )
       .linkDirectionalParticles((raw: unknown) => {
         const l = raw as GraphEdge;
         const s = endpointId(l.source);
         const t = endpointId(l.target);
-        if (
-          s === props.selectedNodeId ||
+        return s === props.selectedNodeId ||
           t === props.selectedNodeId ||
           s === props.impactTargetId
-        ) {
-          return 3;
-        }
-        return l.relation === "link" ? 1 : 0;
+          ? 2
+          : 0;
       });
+    syncThreeFog();
   }
 }
 
@@ -119,36 +187,62 @@ function renderActiveGraph(): void {
         .width(rect.width)
         .height(rect.height)
         .backgroundColor(getCanvasBg())
-        .nodeLabel((n) => `${n.label} (${n.type})`)
+        .cooldownTicks(100)
+        .d3AlphaDecay(0.03)
+        .d3VelocityDecay(0.32)
+        .nodeLabel((n) => `${n.label} · ${n.type}`)
         .nodeVal((n) => Math.max(2, n.val || 1))
         .nodeColor((n) =>
-          resolveNodeColor(n, props.selectedNodeId, props.impactTargetId, props.impactHopsMap)
+          resolveNodeColor(
+            n,
+            props.selectedNodeId,
+            props.impactTargetId,
+            props.impactHopsMap,
+            props.theme,
+            getHoverNeighbors()
+          )
         )
         .linkColor((l) =>
-          resolveLinkColor(l, props.selectedNodeId, props.impactTargetId, props.impactHopsMap)
+          resolveLinkColor(
+            l,
+            props.selectedNodeId,
+            props.impactTargetId,
+            props.impactHopsMap,
+            props.theme,
+            hoveredNodeId.value
+          )
         )
-        .linkDirectionalArrowLength(4)
+        .linkDirectionalArrowLength(3.8)
         .linkDirectionalArrowRelPos(1)
         .nodeCanvasObjectMode(() => "after")
         .nodeCanvasObject((node, ctx: CanvasRenderingContext2D, globalScale: number) => {
+          const hoverSet = getHoverNeighbors();
           const isHighlight =
             node.id === props.selectedNodeId ||
+            node.id === hoveredNodeId.value ||
             node.id === props.impactTargetId ||
             props.impactHopsMap.has(node.id);
+          const isNeighbor = Boolean(hoverSet?.has(node.id));
           const radius = Math.sqrt(Math.max(2, node.val || 1)) * 4;
+
           if (isHighlight) {
             ctx.save();
             ctx.beginPath();
-            ctx.arc(node.x ?? 0, node.y ?? 0, radius + 3.5 / globalScale, 0, Math.PI * 2);
+            ctx.arc(node.x ?? 0, node.y ?? 0, radius + 3.2 / globalScale, 0, Math.PI * 2);
             ctx.strokeStyle =
               node.id === props.impactTargetId
-                ? "rgba(239, 68, 68, 0.9)"
-                : "rgba(56, 189, 248, 0.9)";
-            ctx.lineWidth = Math.max(1.2, 2.2 / globalScale);
+                ? "rgba(217, 83, 79, 0.9)"
+                : props.theme === "light"
+                  ? "rgba(59, 110, 165, 0.9)"
+                  : "rgba(130, 174, 224, 0.9)";
+            ctx.lineWidth = Math.max(1.2, 2 / globalScale);
             ctx.stroke();
             ctx.restore();
           }
-          if (globalScale < 0.95 && !isHighlight && (node.val || 1) < 6) return;
+
+          if (hoverSet && !isNeighbor) return;
+          if (globalScale < 1.15 && !isHighlight && !isNeighbor && (node.val || 1) < 6) return;
+
           const rawLabel = node.label || node.id;
           const maxChars = isHighlight ? 26 : 18;
           const displayLabel =
@@ -164,14 +258,22 @@ function renderActiveGraph(): void {
             props.theme
           );
         })
+        .onNodeHover((node) => {
+          const nextId = node ? node.id : null;
+          if (nextId !== hoveredNodeId.value) {
+            hoveredNodeId.value = nextId;
+            if (el2d.value) el2d.value.style.cursor = nextId ? "pointer" : "default";
+            refreshVisuals();
+          }
+        })
         .onEngineStop(() => {
           if (!props.selectedNodeId) fg2d?.zoomToFit(350, 56);
         })
         .onNodeClick((node) => {
           emit("select-node", node.id);
         });
-      fg2d.d3Force("charge")?.strength(-300);
-      fg2d.d3Force("link")?.distance(78);
+      fg2d.d3Force("charge")?.strength(-310);
+      fg2d.d3Force("link")?.distance(80);
     }
     fg2d.width(rect.width).height(rect.height).graphData(data);
   } else if (props.mode === "3d" && el3d.value) {
@@ -180,9 +282,12 @@ function renderActiveGraph(): void {
         .width(rect.width)
         .height(rect.height)
         .backgroundColor(getCanvasBg())
+        .cooldownTicks(100)
+        .d3AlphaDecay(0.03)
+        .d3VelocityDecay(0.32)
         .nodeLabel((raw) => {
           const n = raw as GraphNode;
-          return `${n.label} [${n.type}]`;
+          return `${n.label} · ${n.type}`;
         })
         .nodeThreeObject((raw) => buildThreeNode(raw))
         .linkColor((raw) =>
@@ -190,13 +295,15 @@ function renderActiveGraph(): void {
             raw as GraphEdge,
             props.selectedNodeId,
             props.impactTargetId,
-            props.impactHopsMap
+            props.impactHopsMap,
+            props.theme,
+            hoveredNodeId.value
           )
         )
-        .linkDirectionalArrowLength(3.5)
+        .linkDirectionalArrowLength(3.2)
         .linkDirectionalArrowRelPos(1)
-        .linkDirectionalParticleSpeed(0.005)
-        .linkDirectionalParticleWidth(1.6)
+        .linkDirectionalParticleSpeed(0.0045)
+        .linkDirectionalParticleWidth(1.4)
         .onEngineStop(() => {
           if (!props.selectedNodeId) fg3d?.zoomToFit(400, 60);
         })
@@ -204,11 +311,8 @@ function renderActiveGraph(): void {
           const node = raw as GraphNode;
           if (node.id) emit("select-node", node.id);
         });
-      fg3d.d3Force("charge")?.strength(-180);
-      const scene = fg3d.scene?.();
-      if (scene && !scene.getObjectByName("okf-starfield")) {
-        scene.add(createStarfield(520));
-      }
+      fg3d.d3Force("charge")?.strength(-185);
+      syncThreeFog();
     }
     fg3d.width(rect.width).height(rect.height).graphData(data);
     refreshVisuals();
@@ -222,8 +326,8 @@ function focusNode(nodeId: string): void {
   const node = (gd.nodes as GraphNode[]).find((n) => n.id === nodeId);
   if (!node) return;
   if (props.mode === "2d" && node.x !== undefined && node.y !== undefined) {
-    fg2d.centerAt(node.x, node.y, 550);
-    fg2d.zoom(2.5, 550);
+    fg2d.centerAt(node.x, node.y, 500);
+    fg2d.zoom(2.3, 500);
   } else if (
     props.mode === "3d" &&
     node.x !== undefined &&
@@ -235,14 +339,14 @@ function focusNode(nodeId: string): void {
     fg3d.cameraPosition(
       { x: node.x * distRatio, y: node.y * distRatio, z: (node.z || 1) * distRatio },
       node,
-      750
+      700
     );
   }
 }
 
 function zoomToFit(): void {
-  if (props.mode === "2d" && fg2d) fg2d.zoomToFit(450, 40);
-  if (props.mode === "3d" && fg3d) fg3d.zoomToFit(450, 40);
+  if (props.mode === "2d" && fg2d) fg2d.zoomToFit(420, 48);
+  if (props.mode === "3d" && fg3d) fg3d.zoomToFit(420, 48);
 }
 
 defineExpose({ focusNode, zoomToFit });
@@ -274,6 +378,7 @@ onBeforeUnmount(() => {
   resizeObserver?.disconnect();
   if (fg2d) fg2d._destructor?.();
   if (fg3d) fg3d._destructor?.();
+  disposeThreeCaches();
 });
 </script>
 

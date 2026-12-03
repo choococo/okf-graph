@@ -84,8 +84,39 @@ onMounted(async () => {
   <div class="studio-shell">
     <header class="topbar">
       <div class="brand" @click="router.push('/')">
-        <span class="brand-dot"></span>
-        <span class="brand-title">OKF Graph Studio</span>
+        <svg class="brand-mark" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <line
+            x1="6"
+            y1="7"
+            x2="18"
+            y2="7"
+            stroke="currentColor"
+            stroke-width="1.6"
+            opacity="0.5"
+          />
+          <line
+            x1="6"
+            y1="7"
+            x2="12"
+            y2="17"
+            stroke="currentColor"
+            stroke-width="1.6"
+            opacity="0.5"
+          />
+          <line
+            x1="18"
+            y1="7"
+            x2="12"
+            y2="17"
+            stroke="currentColor"
+            stroke-width="1.6"
+            opacity="0.5"
+          />
+          <circle cx="6" cy="7" r="2.7" fill="currentColor" />
+          <circle cx="18" cy="7" r="2.7" fill="currentColor" opacity="0.75" />
+          <circle cx="12" cy="17" r="2.7" fill="currentColor" opacity="0.9" />
+        </svg>
+        <span class="brand-title">OKF Graph</span>
         <nav class="nav-links">
           <el-button
             :type="route.path === '/' ? 'primary' : 'default'"

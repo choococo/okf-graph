@@ -1,21 +1,23 @@
 :root {
-  --surface: #0f172a;
-  --surface-elevated: #162036;
-  --border: #1e293b;
-  --text: #e2e8f0;
-  --text-muted: #94a3b8;
-  --accent: #38bdf8;
-  --canvas-bg: #060b16;
+  --surface: #16181c;
+  --surface-elevated: #1e2127;
+  --border: rgba(255, 255, 255, 0.08);
+  --text: #eceef2;
+  --text-muted: #8b919e;
+  --accent: #5c8ec9;
+  --canvas-bg: #111214;
+  --el-color-primary: #5c8ec9;
 }
 
 html:not(.dark) {
   --surface: #ffffff;
-  --surface-elevated: #f8fafc;
-  --border: #e2e8f0;
-  --text: #0f172a;
-  --text-muted: #475569;
-  --accent: #2563eb;
-  --canvas-bg: #f8fafc;
+  --surface-elevated: #f2f1ed;
+  --border: #e5e3dc;
+  --text: #1c1b19;
+  --text-muted: #66635c;
+  --accent: #3b6ea5;
+  --canvas-bg: #f7f6f3;
+  --el-color-primary: #3b6ea5;
 }
 
 * {
@@ -59,17 +61,17 @@ body,
   cursor: pointer;
 }
 
-.brand-dot {
-  width: 10px;
-  height: 10px;
-  border-radius: 999px;
-  background: var(--accent);
-  box-shadow: 0 0 10px var(--accent);
+.brand-mark {
+  width: 18px;
+  height: 18px;
+  color: var(--accent);
+  flex-shrink: 0;
 }
 
 .brand-title {
-  font-weight: 700;
-  font-size: 15px;
+  font-weight: 600;
+  font-size: 14px;
+  letter-spacing: -0.01em;
   white-space: nowrap;
 }
 
@@ -113,12 +115,20 @@ body,
 }
 
 .left-rail {
-  width: 252px;
+  width: 248px;
   background: var(--surface);
   border-right: 1px solid var(--border);
-  padding: 14px;
-  overflow-y: auto;
   flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.left-rail-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 14px;
   display: flex;
   flex-direction: column;
   gap: 18px;
@@ -150,8 +160,9 @@ body,
 }
 
 .stat-val {
-  font-size: 20px;
-  font-weight: 700;
+  font-size: 19px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
   line-height: 1.2;
 }
 
@@ -203,8 +214,10 @@ body,
 }
 
 .panel-footer {
-  margin-top: auto;
-  padding-top: 8px;
+  flex-shrink: 0;
+  padding: 12px 14px;
+  border-top: 1px solid var(--border);
+  background: var(--surface);
   display: flex;
   flex-direction: column;
   gap: 8px;

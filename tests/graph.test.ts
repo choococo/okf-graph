@@ -9,7 +9,7 @@ import { colorForType, endpointId, resolveLinkColor, resolveNodeColor } from "@/
 
 describe("graph helpers and local impact analysis", () => {
   it("computes deterministic colors and endpoint ids", () => {
-    expect(colorForType("index")).toBe("#38bdf8");
+    expect(colorForType("index")).toBe("#5c8ec9");
     expect(colorForType("custom_kind")).toBe(colorForType("custom_kind"));
     expect(endpointId("a/b")).toBe("a/b");
     expect(endpointId(DEMO_GRAPH.nodes[0])).toBe("index");
@@ -24,12 +24,12 @@ describe("graph helpers and local impact analysis", () => {
     const hop1Node = DEMO_GRAPH.nodes.find((n) => n.id === "runbooks/deploy")!;
     const unrelatedNode = DEMO_GRAPH.nodes.find((n) => n.id === "tables/session_events")!;
 
-    expect(resolveNodeColor(targetNode, null, "gotchas/db_pool", hops)).toBe("#ef4444");
-    expect(resolveNodeColor(hop1Node, null, "gotchas/db_pool", hops)).toBe("#f97316");
-    expect(resolveNodeColor(unrelatedNode, null, "gotchas/db_pool", hops)).toBe("#334155");
+    expect(resolveNodeColor(targetNode, null, "gotchas/db_pool", hops)).toBe("#d9534f");
+    expect(resolveNodeColor(hop1Node, null, "gotchas/db_pool", hops)).toBe("#e08e45");
+    expect(resolveNodeColor(unrelatedNode, null, "gotchas/db_pool", hops)).toBe("#2c3038");
 
     const activeLink = DEMO_GRAPH.links.find((l) => endpointId(l.target) === "gotchas/db_pool")!;
-    expect(resolveLinkColor(activeLink, null, "gotchas/db_pool", hops)).toContain("249, 115, 22");
+    expect(resolveLinkColor(activeLink, null, "gotchas/db_pool", hops)).toContain("224, 142, 69");
   });
 
   it("traces N-hop downstream backlinks accurately", () => {

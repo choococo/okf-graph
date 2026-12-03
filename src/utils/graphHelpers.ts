@@ -1,18 +1,27 @@
 import * as THREE from "three";
 import type { GraphEdge, GraphNode } from "@/types/graph";
 
+/**
+ * Restrained architectural / editorial palette (low-glare, high-legibility).
+ */
 export const TYPE_COLORS: Record<string, string> = {
-  index: "#38bdf8",
-  architecture: "#818cf8",
-  policy: "#f472b6",
-  runbook: "#34d399",
-  metric: "#fbbf24",
-  table: "#2dd4bf",
-  gotcha: "#fb7185",
-  profile: "#a78bfa",
-  source: "#94a3b8",
-  journal: "#f59e0b",
+  index: "#5c8ec9",
+  architecture: "#7c83b8",
+  policy: "#b57a8c",
+  runbook: "#4f9a82",
+  metric: "#cfa052",
+  table: "#5f9598",
+  gotcha: "#c86d5e",
+  profile: "#8d7da8",
+  source: "#7f8794",
+  journal: "#b88c5a",
 };
+
+// Shared Three.js unit geometries to avoid per-node GPU buffer allocations
+const SHARED_SPHERE_GEO = new THREE.SphereGeometry(1, 20, 20);
+const SHARED_HALO_GEO = new THREE.SphereGeometry(1.38, 16, 16);
+const LABEL_TEXTURE_CACHE = new Map<string, THREE.CanvasTexture>();
+const MAX_TEXTURE_CACHE = 240;
 
 export function colorForType(type: string): string {
   if (TYPE_COLORS[type]) return TYPE_COLORS[type];
@@ -21,7 +30,7 @@ export function colorForType(type: string): string {
     hash = type.charCodeAt(i) + ((hash << 5) - hash);
   }
   const hue = Math.abs(hash) % 360;
-  return `hsl(${hue}, 72%, 62%)`;
+  return `hsl(${hue}, 38%, 56%)`;
 }
 
 export function endpointId(ep: string | GraphNode): string {
@@ -32,16 +41,28 @@ export function resolveNodeColor(
   node: GraphNode,
   selectedNodeId: string | null,
   impactTargetId: string | null,
-  impactHopsMap: Map<string, number>
+  impactHopsMap: Map<string, number>,
+  theme: "dark" | "light" = "dark",
+  hoverNeighbors?: Set<string> | null
 ): string {
+  const dimmed = theme === "light" ? "#d5d3cc" : "#2c3038";
+
   if (impactTargetId) {
-    if (node.id === impactTargetId) return "#ef4444";
+    if (node.id === impactTargetId) return "#d9534f";
     const hop = impactHopsMap.get(node.id);
-    if (hop === 1) return "#f97316";
-    if (hop !== undefined) return "#eab308";
-    return "#334155";
+    if (hop === 1) return "#e08e45";
+    if (hop !== undefined) return "#cfa94f";
+    return dimmed;
   }
-  if (selectedNodeId && node.id === selectedNodeId) return "#ffffff";
+
+  if (hoverNeighbors && hoverNeighbors.size > 0 && !hoverNeighbors.has(node.id)) {
+    return dimmed;
+  }
+
+  if (selectedNodeId && node.id === selectedNodeId) {
+    return theme === "light" ? "#1c1b19" : "#f3f4f6";
+  }
+
   return colorForType(node.type);
 }
 
@@ -49,25 +70,43 @@ export function resolveLinkColor(
   link: GraphEdge,
   selectedNodeId: string | null,
   impactTargetId: string | null,
-  impactHopsMap: Map<string, number>
+  impactHopsMap: Map<string, number>,
+  theme: "dark" | "light" = "dark",
+  hoveredNodeId?: string | null
 ): string {
   const s = endpointId(link.source);
   const t = endpointId(link.target);
+  const faint = theme === "light" ? "rgba(28, 27, 25, 0.06)" : "rgba(255, 255, 255, 0.05)";
+
   if (impactTargetId) {
     const active =
       s === impactTargetId || t === impactTargetId || impactHopsMap.has(s) || impactHopsMap.has(t);
-    return active ? "rgba(249, 115, 22, 0.88)" : "rgba(148, 163, 184, 0.08)";
+    return active ? "rgba(224, 142, 69, 0.85)" : faint;
   }
+
+  if (hoveredNodeId) {
+    return s === hoveredNodeId || t === hoveredNodeId
+      ? theme === "light"
+        ? "rgba(59, 110, 165, 0.85)"
+        : "rgba(130, 174, 224, 0.85)"
+      : faint;
+  }
+
   if (selectedNodeId && (s === selectedNodeId || t === selectedNodeId)) {
-    return "rgba(56, 189, 248, 0.95)";
+    return theme === "light" ? "rgba(59, 110, 165, 0.88)" : "rgba(130, 174, 224, 0.9)";
   }
-  if (link.relation === "hierarchy") return "rgba(148, 163, 184, 0.28)";
-  if (link.relation === "citation") return "rgba(251, 191, 36, 0.58)";
-  return "rgba(96, 165, 250, 0.42)";
+
+  if (link.relation === "hierarchy") {
+    return theme === "light" ? "rgba(28, 27, 25, 0.14)" : "rgba(255, 255, 255, 0.12)";
+  }
+  if (link.relation === "citation") {
+    return theme === "light" ? "rgba(184, 134, 52, 0.45)" : "rgba(207, 160, 82, 0.42)";
+  }
+  return theme === "light" ? "rgba(71, 85, 105, 0.28)" : "rgba(148, 163, 184, 0.26)";
 }
 
 /**
- * Draw a crisp pill-backed label on 2D Canvas so node text never clashes with edges.
+ * Draw a crisp, low-glare editorial label on 2D Canvas.
  */
 export function draw2DNodeLabel(
   ctx: CanvasRenderingContext2D,
@@ -79,23 +118,25 @@ export function draw2DNodeLabel(
   isHighlight: boolean,
   theme: "dark" | "light"
 ): void {
-  const fontSize = Math.max(9, Math.min(13, 12 / globalScale));
+  const fontSize = Math.max(9, Math.min(12.5, 11.5 / globalScale));
   ctx.font = `${isHighlight ? "600 " : "500 "}${fontSize}px -apple-system, BlinkMacSystemFont, sans-serif`;
   const textWidth = ctx.measureText(label).width;
   const padX = 5 / globalScale + 2;
-  const padY = 2.5 / globalScale + 1;
+  const padY = 2.2 / globalScale + 1;
   const boxW = textWidth + padX * 2;
   const boxH = fontSize + padY * 2;
-  const topY = y + radius + 3 / globalScale + 1;
+  const topY = y + radius + 3.5 / globalScale + 1;
 
   ctx.save();
-  ctx.fillStyle = theme === "light" ? "rgba(255, 255, 255, 0.88)" : "rgba(15, 23, 42, 0.82)";
+  ctx.fillStyle = theme === "light" ? "rgba(255, 255, 255, 0.92)" : "rgba(22, 24, 28, 0.88)";
   ctx.strokeStyle = isHighlight
-    ? "rgba(56, 189, 248, 0.8)"
+    ? theme === "light"
+      ? "rgba(59, 110, 165, 0.75)"
+      : "rgba(130, 174, 224, 0.75)"
     : theme === "light"
-      ? "rgba(203, 213, 225, 0.9)"
-      : "rgba(51, 65, 85, 0.85)";
-  ctx.lineWidth = Math.max(0.6, 1 / globalScale);
+      ? "rgba(28, 27, 25, 0.12)"
+      : "rgba(255, 255, 255, 0.1)";
+  ctx.lineWidth = Math.max(0.6, 0.9 / globalScale);
 
   ctx.beginPath();
   ctx.roundRect(x - boxW / 2, topY, boxW, boxH, 4 / globalScale + 1);
@@ -104,40 +145,72 @@ export function draw2DNodeLabel(
 
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillStyle = theme === "light" ? "#0f172a" : "#f1f5f9";
+  ctx.fillStyle = theme === "light" ? "#1c1b19" : "#eceef2";
   ctx.fillText(label, x, topY + boxH / 2);
   ctx.restore();
 }
 
-/**
- * Create a subtle Three.js starfield backdrop for the 3D knowledge brain scene.
- */
-export function createStarfield(count = 550): THREE.Points {
-  const positions = new Float32Array(count * 3);
-  for (let i = 0; i < count; i++) {
-    const r = 380 + Math.random() * 620;
-    const theta = Math.random() * Math.PI * 2;
-    const phi = Math.acos(2 * Math.random() - 1);
-    positions[i * 3] = r * Math.sin(phi) * Math.cos(theta);
-    positions[i * 3 + 1] = r * Math.sin(phi) * Math.sin(theta);
-    positions[i * 3 + 2] = r * Math.cos(phi);
+function getCachedLabelTexture(
+  labelText: string,
+  color: string,
+  isHighlighted: boolean,
+  theme: "dark" | "light"
+): THREE.CanvasTexture | null {
+  const cacheKey = `${labelText}|${color}|${isHighlighted ? 1 : 0}|${theme}`;
+  const cached = LABEL_TEXTURE_CACHE.get(cacheKey);
+  if (cached) return cached;
+
+  const canvas = document.createElement("canvas");
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+
+  const fontSize = 32;
+  ctx.font = `${isHighlighted ? "600" : "500"} ${fontSize}px -apple-system, BlinkMacSystemFont, sans-serif`;
+  const textWidth = Math.ceil(ctx.measureText(labelText).width);
+  canvas.width = Math.max(84, textWidth + 34);
+  canvas.height = fontSize + 22;
+
+  ctx.fillStyle = theme === "light" ? "rgba(255, 255, 255, 0.9)" : "rgba(22, 24, 28, 0.84)";
+  ctx.strokeStyle = isHighlighted
+    ? color
+    : theme === "light"
+      ? "rgba(28, 27, 25, 0.14)"
+      : "rgba(255, 255, 255, 0.12)";
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.roundRect(2, 2, canvas.width - 4, canvas.height - 4, 10);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.font = `${isHighlighted ? "600" : "500"} ${fontSize}px -apple-system, BlinkMacSystemFont, sans-serif`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = theme === "light" ? "#1c1b19" : "#eceef2";
+  ctx.fillText(labelText, canvas.width / 2, canvas.height / 2);
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.needsUpdate = true;
+
+  if (LABEL_TEXTURE_CACHE.size >= MAX_TEXTURE_CACHE) {
+    const oldest = LABEL_TEXTURE_CACHE.keys().next().value;
+    if (oldest) {
+      LABEL_TEXTURE_CACHE.get(oldest)?.dispose();
+      LABEL_TEXTURE_CACHE.delete(oldest);
+    }
   }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
-  const material = new THREE.PointsMaterial({
-    color: 0x64748b,
-    size: 1.8,
-    transparent: true,
-    opacity: 0.45,
-    sizeAttenuation: true,
-  });
-  const points = new THREE.Points(geometry, material);
-  points.name = "okf-starfield";
-  return points;
+  LABEL_TEXTURE_CACHE.set(cacheKey, texture);
+  return texture;
+}
+
+export function disposeThreeCaches(): void {
+  for (const tex of LABEL_TEXTURE_CACHE.values()) {
+    tex.dispose();
+  }
+  LABEL_TEXTURE_CACHE.clear();
 }
 
 /**
- * Create a Three.js 3D node mesh: glowing sphere + halo + pill-backed 3D label sprite.
+ * Create a lightweight Three.js 3D node mesh reusing shared unit geometries & cached label textures.
  */
 export function createThreeNodeObject(
   node: GraphNode,
@@ -147,71 +220,47 @@ export function createThreeNodeObject(
   theme: "dark" | "light"
 ): THREE.Group {
   const group = new THREE.Group();
-  const radius = Math.max(3.8, Math.sqrt(Math.max(1, node.val || 1)) * 2.7);
+  const radius = Math.max(3.4, Math.sqrt(Math.max(1, node.val || 1)) * 2.5);
 
-  const sphereGeo = new THREE.SphereGeometry(radius, 24, 24);
   const sphereMat = new THREE.MeshStandardMaterial({
     color: new THREE.Color(color),
     emissive: new THREE.Color(color),
-    emissiveIntensity: isHighlighted ? 0.65 : isDimmed ? 0.05 : 0.3,
-    roughness: 0.28,
-    metalness: 0.18,
+    emissiveIntensity: isHighlighted ? 0.32 : isDimmed ? 0.02 : 0.12,
+    roughness: 0.48,
+    metalness: 0.12,
     transparent: isDimmed,
-    opacity: isDimmed ? 0.2 : 0.98,
+    opacity: isDimmed ? 0.22 : 0.96,
   });
-  group.add(new THREE.Mesh(sphereGeo, sphereMat));
+  const sphere = new THREE.Mesh(SHARED_SPHERE_GEO, sphereMat);
+  sphere.scale.setScalar(radius);
+  group.add(sphere);
 
-  // Subtle ambient halo for hubs and highlighted nodes
-  if (isHighlighted || (node.val || 1) >= 6) {
-    const haloGeo = new THREE.SphereGeometry(radius * (isHighlighted ? 1.55 : 1.32), 20, 20);
+  if (isHighlighted) {
     const haloMat = new THREE.MeshBasicMaterial({
       color: new THREE.Color(color),
       transparent: true,
-      opacity: isHighlighted ? 0.26 : 0.12,
+      opacity: 0.2,
     });
-    group.add(new THREE.Mesh(haloGeo, haloMat));
+    const halo = new THREE.Mesh(SHARED_HALO_GEO, haloMat);
+    halo.scale.setScalar(radius);
+    group.add(halo);
   }
 
   if (!isDimmed) {
-    const labelText = (node.label || node.id).slice(0, 28);
-    const canvas = document.createElement("canvas");
-    const ctx = canvas.getContext("2d");
-    if (ctx) {
-      const fontSize = 34;
-      ctx.font = `${isHighlighted ? "700" : "600"} ${fontSize}px -apple-system, BlinkMacSystemFont, sans-serif`;
-      const textWidth = Math.ceil(ctx.measureText(labelText).width);
-      canvas.width = Math.max(88, textWidth + 36);
-      canvas.height = fontSize + 24;
-
-      ctx.fillStyle = theme === "light" ? "rgba(255, 255, 255, 0.86)" : "rgba(15, 23, 42, 0.78)";
-      ctx.strokeStyle = isHighlighted
-        ? color
-        : theme === "light"
-          ? "rgba(203, 213, 225, 0.9)"
-          : "rgba(51, 65, 85, 0.85)";
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.roundRect(2, 2, canvas.width - 4, canvas.height - 4, 12);
-      ctx.fill();
-      ctx.stroke();
-
-      ctx.font = `${isHighlighted ? "700" : "600"} ${fontSize}px -apple-system, BlinkMacSystemFont, sans-serif`;
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillStyle = theme === "light" ? "#0f172a" : "#f1f5f9";
-      ctx.fillText(labelText, canvas.width / 2, canvas.height / 2);
-
-      const texture = new THREE.CanvasTexture(canvas);
-      texture.needsUpdate = true;
+    const rawLabel = node.label || node.id;
+    const labelText = rawLabel.length > 22 ? `${rawLabel.slice(0, 21)}…` : rawLabel;
+    const texture = getCachedLabelTexture(labelText, color, isHighlighted, theme);
+    if (texture) {
       const spriteMat = new THREE.SpriteMaterial({
         map: texture,
         transparent: true,
         depthWrite: false,
       });
       const sprite = new THREE.Sprite(spriteMat);
-      const scaleFactor = isHighlighted ? 0.165 : 0.125;
-      sprite.scale.set(canvas.width * scaleFactor, canvas.height * scaleFactor, 1);
-      sprite.position.set(0, -(radius + 6.5), 0);
+      const scaleFactor = isHighlighted ? 0.155 : 0.12;
+      const img = texture.image as HTMLCanvasElement;
+      sprite.scale.set(img.width * scaleFactor, img.height * scaleFactor, 1);
+      sprite.position.set(0, -(radius + 6), 0);
       group.add(sprite);
     }
   }
