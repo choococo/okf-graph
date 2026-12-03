@@ -49,7 +49,7 @@ async function copySample(): Promise<void> {
       <div>
         <h2>OKF Graph JSON v0.1.0 Contract</h2>
         <p class="muted-text">
-          Export directly from <code>okf-core</code> (<code>okf graph . --format json</code>) and
+          Export directly from <code>okf-memory</code> (<code>okf graph . --format json</code>) and
           import via the top bar, or connect a live backend via <code>VITE_API_BASE</code>.
         </p>
       </div>
