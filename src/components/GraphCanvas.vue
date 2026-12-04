@@ -1,19 +1,9 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
-import * as THREE from "three";
-import ForceGraph from "force-graph";
-import ForceGraph3D from "3d-force-graph";
+import { onBeforeUnmount, onMounted, ref, watch } from "vue";
 import type { GraphEdge, GraphNode } from "@/types/graph";
-import {
-  createThreeNodeObject,
-  disposeThreeCaches,
-  draw2DNodeLabel,
-  endpointId,
-  resolveDisplayLabel,
-  resolveLinkColor,
-  resolveNodeColor,
-  type LabelMode,
-} from "@/utils/graphHelpers";
+import type { AccentPreset, LabelMode, LayoutMode } from "@/utils/graphHelpers";
+import { SpatialCanvas2D } from "@/utils/spatial2d";
+import { SpatialCanvas3D } from "@/utils/spatial3d";
 
 const props = withDefaults(
   defineProps<{
@@ -21,368 +11,290 @@ const props = withDefaults(
     links: GraphEdge[];
     mode: "2d" | "3d";
     theme: "dark" | "light";
+    accentPreset?: AccentPreset;
     labelMode?: LabelMode;
+    layoutMode?: LayoutMode;
+    repulsion?: number;
+    linkDistance?: number;
+    centerForce?: number;
+    linkForce?: number;
+    nodeScale?: number;
+    linkThickness?: number;
+    textFade?: number;
+    showArrows?: boolean;
+    showGrid?: boolean;
+    showGuides?: boolean;
+    autoRotate?: boolean;
+    hasInspector?: boolean;
     selectedNodeId: string | null;
+    externalHoverNodeId?: string | null;
+    highlightedType?: string | null;
     impactTargetId: string | null;
     impactHopsMap: Map<string, number>;
   }>(),
   {
+    accentPreset: "blue",
     labelMode: "filename",
+    layoutMode: "force",
+    repulsion: 320,
+    linkDistance: 86,
+    centerForce: 0.045,
+    linkForce: 0.065,
+    nodeScale: 1.0,
+    linkThickness: 1.0,
+    textFade: 0.85,
+    showArrows: false,
+    showGrid: false,
+    showGuides: true,
+    autoRotate: true,
+    hasInspector: false,
+    externalHoverNodeId: null,
+    highlightedType: null,
   }
 );
 
 const emit = defineEmits<{
-  (e: "select-node", nodeId: string): void;
+  (e: "select-node", nodeId: string, opts?: { fromCanvas?: boolean }): void;
+  (e: "hover-node", nodeId: string | null): void;
+  (e: "clear-selection"): void;
 }>();
 
 const stageRef = ref<HTMLDivElement | null>(null);
 const el2d = ref<HTMLDivElement | null>(null);
 const el3d = ref<HTMLDivElement | null>(null);
-const hoveredNodeId = ref<string | null>(null);
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-let fg2d: any = null;
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-let fg3d: any = null;
+let spatial2d: SpatialCanvas2D | null = null;
+let spatial3d: SpatialCanvas3D | null = null;
 let resizeObserver: ResizeObserver | null = null;
 
-// Precomputed adjacency map for O(1) hover neighborhood highlight
-const adjacencyMap = computed(() => {
-  const map = new Map<string, Set<string>>();
-  for (const link of props.links) {
-    const s = endpointId(link.source);
-    const t = endpointId(link.target);
-    if (!map.has(s)) map.set(s, new Set());
-    if (!map.has(t)) map.set(t, new Set());
-    map.get(s)!.add(t);
-    map.get(t)!.add(s);
-  }
-  return map;
-});
-
-function getHoverNeighbors(): Set<string> | null {
-  if (!hoveredNodeId.value || props.impactTargetId) return null;
-  const set = new Set<string>([hoveredNodeId.value]);
-  for (const nb of adjacencyMap.value.get(hoveredNodeId.value) ?? []) {
-    set.add(nb);
-  }
-  return set;
-}
-
-function getCanvasBg(): string {
-  return props.theme === "light" ? "#f7f6f3" : "#111214";
-}
-
-function cloneGraphData(): { nodes: GraphNode[]; links: GraphEdge[] } {
-  return {
-    nodes: props.nodes.map((n) => ({ ...n })),
-    links: props.links.map((l) => ({
-      source: endpointId(l.source),
-      target: endpointId(l.target),
-      relation: l.relation,
-      weight: l.weight,
-    })),
-  };
-}
-
-function buildThreeNode(raw: unknown) {
-  const node = raw as GraphNode;
-  const hoverSet = getHoverNeighbors();
-  const color = resolveNodeColor(
-    node,
-    props.selectedNodeId,
-    props.impactTargetId,
-    props.impactHopsMap,
-    props.theme,
-    hoverSet
-  );
-  const isHighlighted =
-    node.id === props.selectedNodeId ||
-    node.id === hoveredNodeId.value ||
-    node.id === props.impactTargetId ||
-    props.impactHopsMap.has(node.id);
-  const isDimmed =
-    (Boolean(props.impactTargetId) && !isHighlighted) ||
-    (Boolean(hoverSet) && !hoverSet!.has(node.id));
-  return createThreeNodeObject(node, color, isHighlighted, isDimmed, props.theme, props.labelMode);
-}
-
-function syncThreeFog(): void {
-  const scene = fg3d?.scene?.();
-  if (scene) {
-    scene.fog = new THREE.FogExp2(getCanvasBg(), 0.0014);
+function syncEnginePlayback(): void {
+  if (props.mode === "2d") {
+    spatial3d?.pause();
+    spatial2d?.start();
+  } else {
+    spatial2d?.pause();
+    spatial3d?.start();
   }
 }
 
-function refreshVisuals(): void {
-  const bg = getCanvasBg();
-  const hoverSet = getHoverNeighbors();
-
-  if (fg2d) {
-    fg2d
-      .backgroundColor(bg)
-      .nodeColor((n: GraphNode) =>
-        resolveNodeColor(
-          n,
-          props.selectedNodeId,
-          props.impactTargetId,
-          props.impactHopsMap,
-          props.theme,
-          hoverSet
-        )
-      )
-      .linkColor((l: GraphEdge) =>
-        resolveLinkColor(
-          l,
-          props.selectedNodeId,
-          props.impactTargetId,
-          props.impactHopsMap,
-          props.theme,
-          hoveredNodeId.value
-        )
-      )
-      .linkWidth((l: GraphEdge) => {
-        const s = endpointId(l.source);
-        const t = endpointId(l.target);
-        if (
-          s === hoveredNodeId.value ||
-          t === hoveredNodeId.value ||
-          s === props.selectedNodeId ||
-          t === props.selectedNodeId
-        ) {
-          return 1.8;
-        }
-        return 1;
-      });
+function syncVisualConfig(): void {
+  if (spatial2d) {
+    spatial2d.updateConfig({
+      theme: props.theme,
+      accentPreset: props.accentPreset,
+      labelMode: props.labelMode,
+      layoutMode: props.layoutMode,
+      repulsion: props.repulsion,
+      linkDistance: props.linkDistance,
+      centerForce: props.centerForce,
+      linkForce: props.linkForce,
+      nodeScale: props.nodeScale,
+      linkThickness: props.linkThickness,
+      textFade: props.textFade,
+      showArrows: props.showArrows,
+      showGrid: props.showGrid,
+      hasInspector: props.hasInspector,
+      selectedNodeId: props.selectedNodeId,
+      externalHoverNodeId: props.externalHoverNodeId,
+      highlightedType: props.highlightedType,
+      impactTargetId: props.impactTargetId,
+      impactHopsMap: props.impactHopsMap,
+    });
   }
-
-  if (fg3d) {
-    fg3d
-      .backgroundColor(bg)
-      .nodeThreeObject((raw: unknown) => buildThreeNode(raw))
-      .linkColor((raw: unknown) =>
-        resolveLinkColor(
-          raw as GraphEdge,
-          props.selectedNodeId,
-          props.impactTargetId,
-          props.impactHopsMap,
-          props.theme,
-          hoveredNodeId.value
-        )
-      )
-      .linkDirectionalParticles((raw: unknown) => {
-        const l = raw as GraphEdge;
-        const s = endpointId(l.source);
-        const t = endpointId(l.target);
-        return s === props.selectedNodeId ||
-          t === props.selectedNodeId ||
-          s === props.impactTargetId
-          ? 2
-          : 0;
-      });
-    syncThreeFog();
+  if (spatial3d) {
+    spatial3d.updateConfig({
+      theme: props.theme,
+      accentPreset: props.accentPreset,
+      labelMode: props.labelMode,
+      layoutMode: props.layoutMode,
+      repulsion: props.repulsion,
+      linkDistance: props.linkDistance,
+      centerForce: props.centerForce,
+      linkForce: props.linkForce,
+      nodeScale: props.nodeScale,
+      linkThickness: props.linkThickness,
+      textFade: props.textFade,
+      showArrows: props.showArrows,
+      showGuides: props.showGuides,
+      autoRotate: props.autoRotate,
+      hasInspector: props.hasInspector,
+      selectedNodeId: props.selectedNodeId,
+      externalHoverNodeId: props.externalHoverNodeId,
+      highlightedType: props.highlightedType,
+      impactTargetId: props.impactTargetId,
+      impactHopsMap: props.impactHopsMap,
+    });
   }
 }
 
 function renderActiveGraph(): void {
-  if (!stageRef.value) return;
-  const rect = stageRef.value.getBoundingClientRect();
-  const data = cloneGraphData();
+  const stage = stageRef.value;
+  if (!stage) return;
+  const rect = stage.getBoundingClientRect();
+  if (rect.width < 10 || rect.height < 10) return;
 
   if (props.mode === "2d" && el2d.value) {
-    if (!fg2d) {
-      fg2d = new ForceGraph<GraphNode, GraphEdge>(el2d.value)
-        .width(rect.width)
-        .height(rect.height)
-        .backgroundColor(getCanvasBg())
-        .cooldownTicks(100)
-        .d3AlphaDecay(0.03)
-        .d3VelocityDecay(0.32)
-        .nodeLabel((n) => `${n.label} · ${n.type}`)
-        .nodeVal((n) => Math.max(2, n.val || 1))
-        .nodeColor((n) =>
-          resolveNodeColor(
-            n,
-            props.selectedNodeId,
-            props.impactTargetId,
-            props.impactHopsMap,
-            props.theme,
-            getHoverNeighbors()
-          )
-        )
-        .linkColor((l) =>
-          resolveLinkColor(
-            l,
-            props.selectedNodeId,
-            props.impactTargetId,
-            props.impactHopsMap,
-            props.theme,
-            hoveredNodeId.value
-          )
-        )
-        .linkDirectionalArrowLength(3.8)
-        .linkDirectionalArrowRelPos(1)
-        .nodeCanvasObjectMode(() => "after")
-        .nodeCanvasObject((node, ctx: CanvasRenderingContext2D, globalScale: number) => {
-          const hoverSet = getHoverNeighbors();
-          const isHighlight =
-            node.id === props.selectedNodeId ||
-            node.id === hoveredNodeId.value ||
-            node.id === props.impactTargetId ||
-            props.impactHopsMap.has(node.id);
-          const isNeighbor = Boolean(hoverSet?.has(node.id));
-          const radius = Math.sqrt(Math.max(2, node.val || 1)) * 4;
-
-          if (isHighlight) {
-            ctx.save();
-            ctx.beginPath();
-            ctx.arc(node.x ?? 0, node.y ?? 0, radius + 3.2 / globalScale, 0, Math.PI * 2);
-            ctx.strokeStyle =
-              node.id === props.impactTargetId
-                ? "rgba(217, 83, 79, 0.9)"
-                : props.theme === "light"
-                  ? "rgba(59, 110, 165, 0.9)"
-                  : "rgba(130, 174, 224, 0.9)";
-            ctx.lineWidth = Math.max(1.2, 2 / globalScale);
-            ctx.stroke();
-            ctx.restore();
-          }
-
-          if (hoverSet && !isNeighbor) return;
-          if (globalScale < 1.15 && !isHighlight && !isNeighbor && (node.val || 1) < 6) return;
-
-          const rawLabel = resolveDisplayLabel(node, props.labelMode);
-          const maxChars = isHighlight ? 26 : 18;
-          const displayLabel =
-            rawLabel.length > maxChars ? `${rawLabel.slice(0, maxChars - 1)}…` : rawLabel;
-          draw2DNodeLabel(
-            ctx,
-            displayLabel,
-            node.x ?? 0,
-            node.y ?? 0,
-            radius,
-            globalScale,
-            isHighlight,
-            props.theme
-          );
-        })
-        .onNodeHover((node) => {
-          const nextId = node ? node.id : null;
-          if (nextId !== hoveredNodeId.value) {
-            hoveredNodeId.value = nextId;
-            if (el2d.value) el2d.value.style.cursor = nextId ? "pointer" : "default";
-            refreshVisuals();
-          }
-        })
-        .onEngineStop(() => {
-          if (!props.selectedNodeId) fg2d?.zoomToFit(350, 56);
-        })
-        .onNodeClick((node) => {
-          emit("select-node", node.id);
-        });
-      fg2d.d3Force("charge")?.strength(-310);
-      fg2d.d3Force("link")?.distance(80);
+    if (!spatial2d) {
+      spatial2d = new SpatialCanvas2D(
+        el2d.value,
+        {
+          nodes: props.nodes,
+          links: props.links,
+          theme: props.theme,
+          accentPreset: props.accentPreset,
+          labelMode: props.labelMode,
+          layoutMode: props.layoutMode,
+          repulsion: props.repulsion,
+          linkDistance: props.linkDistance,
+          centerForce: props.centerForce,
+          linkForce: props.linkForce,
+          nodeScale: props.nodeScale,
+          linkThickness: props.linkThickness,
+          textFade: props.textFade,
+          showArrows: props.showArrows,
+          showGrid: props.showGrid,
+          hasInspector: props.hasInspector,
+          selectedNodeId: props.selectedNodeId,
+          externalHoverNodeId: props.externalHoverNodeId,
+          highlightedType: props.highlightedType,
+          impactTargetId: props.impactTargetId,
+          impactHopsMap: props.impactHopsMap,
+          onHoverNode: (nodeId) => {
+            emit("hover-node", nodeId);
+          },
+          onClickNode: (nodeId, isDouble) => {
+            emit("select-node", nodeId, { fromCanvas: !isDouble });
+          },
+          onBackgroundClick: () => {
+            emit("clear-selection");
+          },
+        },
+        rect.width,
+        rect.height
+      );
+    } else {
+      spatial2d.resize(rect.width, rect.height);
+      spatial2d.setData(props.nodes, props.links);
     }
-    fg2d.width(rect.width).height(rect.height).graphData(data);
+    syncVisualConfig();
+    syncEnginePlayback();
   } else if (props.mode === "3d" && el3d.value) {
-    if (!fg3d) {
-      fg3d = new ForceGraph3D(el3d.value)
-        .width(rect.width)
-        .height(rect.height)
-        .backgroundColor(getCanvasBg())
-        .cooldownTicks(100)
-        .d3AlphaDecay(0.03)
-        .d3VelocityDecay(0.32)
-        .nodeLabel((raw) => {
-          const n = raw as GraphNode;
-          return `${n.label} · ${n.type}`;
-        })
-        .nodeThreeObject((raw) => buildThreeNode(raw))
-        .linkColor((raw) =>
-          resolveLinkColor(
-            raw as GraphEdge,
-            props.selectedNodeId,
-            props.impactTargetId,
-            props.impactHopsMap,
-            props.theme,
-            hoveredNodeId.value
-          )
-        )
-        .linkDirectionalArrowLength(3.2)
-        .linkDirectionalArrowRelPos(1)
-        .linkDirectionalParticleSpeed(0.0045)
-        .linkDirectionalParticleWidth(1.4)
-        .onEngineStop(() => {
-          if (!props.selectedNodeId) fg3d?.zoomToFit(400, 60);
-        })
-        .onNodeClick((raw) => {
-          const node = raw as GraphNode;
-          if (node.id) emit("select-node", node.id);
-        });
-      fg3d.d3Force("charge")?.strength(-185);
-      syncThreeFog();
+    if (!spatial3d) {
+      spatial3d = new SpatialCanvas3D(
+        el3d.value,
+        {
+          nodes: props.nodes,
+          links: props.links,
+          theme: props.theme,
+          accentPreset: props.accentPreset,
+          labelMode: props.labelMode,
+          layoutMode: props.layoutMode,
+          repulsion: props.repulsion,
+          linkDistance: props.linkDistance,
+          centerForce: props.centerForce,
+          linkForce: props.linkForce,
+          nodeScale: props.nodeScale,
+          linkThickness: props.linkThickness,
+          textFade: props.textFade,
+          showArrows: props.showArrows,
+          showGuides: props.showGuides,
+          autoRotate: props.autoRotate,
+          hasInspector: props.hasInspector,
+          selectedNodeId: props.selectedNodeId,
+          externalHoverNodeId: props.externalHoverNodeId,
+          highlightedType: props.highlightedType,
+          impactTargetId: props.impactTargetId,
+          impactHopsMap: props.impactHopsMap,
+          onHoverNode: (nodeId) => {
+            emit("hover-node", nodeId);
+          },
+          onClickNode: (nodeId, isDouble) => {
+            emit("select-node", nodeId, { fromCanvas: !isDouble });
+          },
+          onBackgroundClick: () => {
+            emit("clear-selection");
+          },
+        },
+        rect.width,
+        rect.height
+      );
+    } else {
+      spatial3d.resize(rect.width, rect.height);
+      spatial3d.setData(props.nodes, props.links);
     }
-    fg3d.width(rect.width).height(rect.height).graphData(data);
-    refreshVisuals();
+    syncVisualConfig();
+    syncEnginePlayback();
   }
 }
 
-function focusNode(nodeId: string): void {
-  const graph = props.mode === "2d" ? fg2d : fg3d;
-  if (!graph) return;
-  const gd = graph.graphData();
-  const node = (gd.nodes as GraphNode[]).find((n) => n.id === nodeId);
-  if (!node) return;
-  if (props.mode === "2d" && node.x !== undefined && node.y !== undefined) {
-    fg2d.centerAt(node.x, node.y, 500);
-    fg2d.zoom(2.3, 500);
-  } else if (
-    props.mode === "3d" &&
-    node.x !== undefined &&
-    node.y !== undefined &&
-    node.z !== undefined
-  ) {
-    const dist = 135;
-    const distRatio = 1 + dist / Math.hypot(node.x, node.y, node.z || 1);
-    fg3d.cameraPosition(
-      { x: node.x * distRatio, y: node.y * distRatio, z: (node.z || 1) * distRatio },
-      node,
-      700
-    );
+function focusNode(nodeId: string, gentle = false): void {
+  if (props.mode === "2d") {
+    spatial2d?.focusNode(nodeId, gentle);
+  } else {
+    spatial3d?.focusNode(nodeId, !gentle);
   }
 }
 
 function zoomToFit(): void {
-  if (props.mode === "2d" && fg2d) fg2d.zoomToFit(420, 48);
-  if (props.mode === "3d" && fg3d) fg3d.zoomToFit(420, 48);
+  if (props.mode === "2d") spatial2d?.zoomToFit(false);
+  if (props.mode === "3d") spatial3d?.zoomToFit(false);
 }
 
-defineExpose({ focusNode, zoomToFit });
+function replayAnimation(): void {
+  if (props.mode === "2d") spatial2d?.replayAnimation();
+  if (props.mode === "3d") spatial3d?.replayAnimation();
+}
+
+function zoomBy(factor: number): void {
+  if (props.mode === "2d") spatial2d?.zoomBy(factor);
+  if (props.mode === "3d") spatial3d?.zoomBy(factor);
+}
+
+defineExpose({ focusNode, zoomToFit, replayAnimation, zoomBy });
 
 watch(
   () => [props.nodes, props.links, props.mode],
-  () => renderActiveGraph()
+  () => renderActiveGraph(),
+  { flush: "post" }
 );
 
 watch(
   () => [
     props.theme,
+    props.accentPreset,
     props.labelMode,
+    props.layoutMode,
+    props.repulsion,
+    props.linkDistance,
+    props.centerForce,
+    props.linkForce,
+    props.nodeScale,
+    props.linkThickness,
+    props.textFade,
+    props.showArrows,
+    props.showGrid,
+    props.showGuides,
+    props.autoRotate,
+    props.hasInspector,
     props.selectedNodeId,
+    props.externalHoverNodeId,
+    props.highlightedType,
     props.impactTargetId,
     props.impactHopsMap,
   ],
-  () => refreshVisuals()
+  () => syncVisualConfig()
 );
 
 onMounted(() => {
   renderActiveGraph();
-  if (stageRef.value) {
+  if (stageRef.value && typeof ResizeObserver !== "undefined") {
     resizeObserver = new ResizeObserver((entries) => {
-      const rect = entries[0]?.contentRect;
-      if (!rect) return;
-      if (fg2d) fg2d.width(rect.width).height(rect.height);
-      if (fg3d) fg3d.width(rect.width).height(rect.height);
+      for (const entry of entries) {
+        const { width, height } = entry.contentRect;
+        if (width < 10 || height < 10) continue;
+        if (spatial2d) spatial2d.resize(width, height);
+        if (spatial3d) spatial3d.resize(width, height);
+      }
     });
     resizeObserver.observe(stageRef.value);
   }
@@ -390,16 +302,20 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   resizeObserver?.disconnect();
-  if (fg2d) fg2d._destructor?.();
-  if (fg3d) fg3d._destructor?.();
-  disposeThreeCaches();
+  spatial2d?.destroy();
+  spatial3d?.destroy();
+  spatial2d = null;
+  spatial3d = null;
 });
 </script>
 
 <template>
-  <div ref="stageRef" class="canvas-stage">
-    <div ref="el2d" class="graph-canvas" :class="{ hidden: mode !== '2d' }"></div>
-    <div ref="el3d" class="graph-canvas" :class="{ hidden: mode !== '3d' }"></div>
-    <slot />
+  <div
+    ref="stageRef"
+    class="canvas-stage"
+    :class="{ 'is-2d': mode === '2d', 'is-3d': mode === '3d' }"
+  >
+    <div v-show="mode === '2d'" ref="el2d" class="graph-canvas"></div>
+    <div v-show="mode === '3d'" ref="el3d" class="graph-canvas"></div>
   </div>
 </template>

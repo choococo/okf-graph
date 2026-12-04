@@ -1,220 +1,60 @@
-import * as THREE from "three";
 import type { GraphEdge, GraphNode } from "@/types/graph";
 
 /**
- * Restrained architectural / editorial palette (low-glare, high-legibility).
+ * Quiet graphite hierarchy + single cobalt accent (#4176e6) + toned crimson for gotchas.
  */
 export const TYPE_COLORS: Record<string, string> = {
-  index: "#5c8ec9",
-  architecture: "#7c83b8",
-  policy: "#b57a8c",
-  runbook: "#4f9a82",
-  metric: "#cfa052",
-  table: "#5f9598",
-  gotcha: "#c86d5e",
-  profile: "#8d7da8",
-  source: "#7f8794",
-  journal: "#b88c5a",
+  index: "#4176e6",
+  architecture: "#6a8ee0",
+  profile: "#6282c8",
+  metric: "#9e9ea6",
+  runbook: "#92929a",
+  table: "#85858b",
+  policy: "#7a7a82",
+  gotcha: "#d96b6b",
+  journal: "#6c6c73",
+  source: "#606067",
 };
 
-// Shared Three.js unit geometries to avoid per-node GPU buffer allocations
-const SHARED_SPHERE_GEO = new THREE.SphereGeometry(1, 20, 20);
-const SHARED_HALO_GEO = new THREE.SphereGeometry(1.38, 16, 16);
-const LABEL_TEXTURE_CACHE = new Map<string, THREE.CanvasTexture>();
-const MAX_TEXTURE_CACHE = 240;
+export const LIGHT_TYPE_COLORS: Record<string, string> = {
+  index: "#2563eb",
+  architecture: "#3b6fd8",
+  profile: "#3a63b8",
+  metric: "#334155",
+  runbook: "#475569",
+  table: "#3e5068",
+  policy: "#4b5d75",
+  gotcha: "#c94141",
+  journal: "#55657d",
+  source: "#5f6f86",
+};
 
-export function colorForType(type: string): string {
-  if (TYPE_COLORS[type]) return TYPE_COLORS[type];
+export type LabelMode = "filename" | "title";
+export type LayoutMode = "force" | "radial" | "tree";
+export type AccentPreset = "blue" | "teal" | "copper" | "mono";
+
+export const ACCENT_PRESETS: Array<{ id: AccentPreset; label: string; swatch: string }> = [
+  { id: "blue", label: "Prism Blue", swatch: "#2563eb" },
+  { id: "teal", label: "Teal", swatch: "#2ea88a" },
+  { id: "copper", label: "Copper", swatch: "#c26d4a" },
+  { id: "mono", label: "Graphite", swatch: "#a1a1a6" },
+];
+
+export function colorForType(type: string, theme: "dark" | "light" = "dark"): string {
+  const palette = theme === "light" ? LIGHT_TYPE_COLORS : TYPE_COLORS;
+  if (palette[type]) return palette[type];
   let hash = 0;
   for (let i = 0; i < type.length; i++) {
     hash = type.charCodeAt(i) + ((hash << 5) - hash);
   }
   const hue = Math.abs(hash) % 360;
-  return `hsl(${hue}, 38%, 56%)`;
+  return theme === "light" ? `hsl(${hue}, 44%, 40%)` : `hsl(${hue}, 46%, 60%)`;
 }
 
 export function endpointId(ep: string | GraphNode): string {
   return typeof ep === "string" ? ep : ep.id;
 }
 
-export function resolveNodeColor(
-  node: GraphNode,
-  selectedNodeId: string | null,
-  impactTargetId: string | null,
-  impactHopsMap: Map<string, number>,
-  theme: "dark" | "light" = "dark",
-  hoverNeighbors?: Set<string> | null
-): string {
-  const dimmed = theme === "light" ? "#d5d3cc" : "#2c3038";
-
-  if (impactTargetId) {
-    if (node.id === impactTargetId) return "#d9534f";
-    const hop = impactHopsMap.get(node.id);
-    if (hop === 1) return "#e08e45";
-    if (hop !== undefined) return "#cfa94f";
-    return dimmed;
-  }
-
-  if (hoverNeighbors && hoverNeighbors.size > 0 && !hoverNeighbors.has(node.id)) {
-    return dimmed;
-  }
-
-  if (selectedNodeId && node.id === selectedNodeId) {
-    return theme === "light" ? "#1c1b19" : "#f3f4f6";
-  }
-
-  return colorForType(node.type);
-}
-
-export function resolveLinkColor(
-  link: GraphEdge,
-  selectedNodeId: string | null,
-  impactTargetId: string | null,
-  impactHopsMap: Map<string, number>,
-  theme: "dark" | "light" = "dark",
-  hoveredNodeId?: string | null
-): string {
-  const s = endpointId(link.source);
-  const t = endpointId(link.target);
-  const faint = theme === "light" ? "rgba(28, 27, 25, 0.06)" : "rgba(255, 255, 255, 0.05)";
-
-  if (impactTargetId) {
-    const active =
-      s === impactTargetId || t === impactTargetId || impactHopsMap.has(s) || impactHopsMap.has(t);
-    return active ? "rgba(224, 142, 69, 0.85)" : faint;
-  }
-
-  if (hoveredNodeId) {
-    return s === hoveredNodeId || t === hoveredNodeId
-      ? theme === "light"
-        ? "rgba(59, 110, 165, 0.85)"
-        : "rgba(130, 174, 224, 0.85)"
-      : faint;
-  }
-
-  if (selectedNodeId && (s === selectedNodeId || t === selectedNodeId)) {
-    return theme === "light" ? "rgba(59, 110, 165, 0.88)" : "rgba(130, 174, 224, 0.9)";
-  }
-
-  if (link.relation === "hierarchy") {
-    return theme === "light" ? "rgba(28, 27, 25, 0.14)" : "rgba(255, 255, 255, 0.12)";
-  }
-  if (link.relation === "citation") {
-    return theme === "light" ? "rgba(184, 134, 52, 0.45)" : "rgba(207, 160, 82, 0.42)";
-  }
-  return theme === "light" ? "rgba(71, 85, 105, 0.28)" : "rgba(148, 163, 184, 0.26)";
-}
-
-/**
- * Draw a crisp, low-glare editorial label on 2D Canvas.
- */
-export function draw2DNodeLabel(
-  ctx: CanvasRenderingContext2D,
-  label: string,
-  x: number,
-  y: number,
-  radius: number,
-  globalScale: number,
-  isHighlight: boolean,
-  theme: "dark" | "light"
-): void {
-  const fontSize = Math.max(9, Math.min(12.5, 11.5 / globalScale));
-  ctx.font = `${isHighlight ? "600 " : "500 "}${fontSize}px -apple-system, BlinkMacSystemFont, sans-serif`;
-  const textWidth = ctx.measureText(label).width;
-  const padX = 5 / globalScale + 2;
-  const padY = 2.2 / globalScale + 1;
-  const boxW = textWidth + padX * 2;
-  const boxH = fontSize + padY * 2;
-  const topY = y + radius + 3.5 / globalScale + 1;
-
-  ctx.save();
-  ctx.fillStyle = theme === "light" ? "rgba(255, 255, 255, 0.92)" : "rgba(22, 24, 28, 0.88)";
-  ctx.strokeStyle = isHighlight
-    ? theme === "light"
-      ? "rgba(59, 110, 165, 0.75)"
-      : "rgba(130, 174, 224, 0.75)"
-    : theme === "light"
-      ? "rgba(28, 27, 25, 0.12)"
-      : "rgba(255, 255, 255, 0.1)";
-  ctx.lineWidth = Math.max(0.6, 0.9 / globalScale);
-
-  ctx.beginPath();
-  ctx.roundRect(x - boxW / 2, topY, boxW, boxH, 4 / globalScale + 1);
-  ctx.fill();
-  ctx.stroke();
-
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.fillStyle = theme === "light" ? "#1c1b19" : "#eceef2";
-  ctx.fillText(label, x, topY + boxH / 2);
-  ctx.restore();
-}
-
-function getCachedLabelTexture(
-  labelText: string,
-  color: string,
-  isHighlighted: boolean,
-  theme: "dark" | "light"
-): THREE.CanvasTexture | null {
-  const cacheKey = `${labelText}|${color}|${isHighlighted ? 1 : 0}|${theme}`;
-  const cached = LABEL_TEXTURE_CACHE.get(cacheKey);
-  if (cached) return cached;
-
-  const canvas = document.createElement("canvas");
-  const ctx = canvas.getContext("2d");
-  if (!ctx) return null;
-
-  const fontSize = 32;
-  ctx.font = `${isHighlighted ? "600" : "500"} ${fontSize}px -apple-system, BlinkMacSystemFont, sans-serif`;
-  const textWidth = Math.ceil(ctx.measureText(labelText).width);
-  canvas.width = Math.max(84, textWidth + 34);
-  canvas.height = fontSize + 22;
-
-  ctx.fillStyle = theme === "light" ? "rgba(255, 255, 255, 0.9)" : "rgba(22, 24, 28, 0.84)";
-  ctx.strokeStyle = isHighlighted
-    ? color
-    : theme === "light"
-      ? "rgba(28, 27, 25, 0.14)"
-      : "rgba(255, 255, 255, 0.12)";
-  ctx.lineWidth = 2.5;
-  ctx.beginPath();
-  ctx.roundRect(2, 2, canvas.width - 4, canvas.height - 4, 10);
-  ctx.fill();
-  ctx.stroke();
-
-  ctx.font = `${isHighlighted ? "600" : "500"} ${fontSize}px -apple-system, BlinkMacSystemFont, sans-serif`;
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.fillStyle = theme === "light" ? "#1c1b19" : "#eceef2";
-  ctx.fillText(labelText, canvas.width / 2, canvas.height / 2);
-
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.needsUpdate = true;
-
-  if (LABEL_TEXTURE_CACHE.size >= MAX_TEXTURE_CACHE) {
-    const oldest = LABEL_TEXTURE_CACHE.keys().next().value;
-    if (oldest) {
-      LABEL_TEXTURE_CACHE.get(oldest)?.dispose();
-      LABEL_TEXTURE_CACHE.delete(oldest);
-    }
-  }
-  LABEL_TEXTURE_CACHE.set(cacheKey, texture);
-  return texture;
-}
-
-export function disposeThreeCaches(): void {
-  for (const tex of LABEL_TEXTURE_CACHE.values()) {
-    tex.dispose();
-  }
-  LABEL_TEXTURE_CACHE.clear();
-}
-
-export type LabelMode = "filename" | "title";
-
-/**
- * Resolve a restrained Obsidian-style short filename label or full frontmatter title.
- * For `dir/index`, keep `dir/index` so multiple index files remain distinguishable.
- */
 export function resolveDisplayLabel(node: GraphNode, mode: LabelMode = "filename"): string {
   if (mode === "title") {
     return node.label || node.id;
@@ -229,62 +69,396 @@ export function resolveDisplayLabel(node: GraphNode, mode: LabelMode = "filename
   return last || cleanId;
 }
 
-/**
- * Create a lightweight Three.js 3D node mesh reusing shared unit geometries & cached label textures.
- */
-export function createThreeNodeObject(
+export function resolveNodeColor(
   node: GraphNode,
-  color: string,
-  isHighlighted: boolean,
-  isDimmed: boolean,
-  theme: "dark" | "light",
-  labelMode: LabelMode = "filename"
-): THREE.Group {
-  const group = new THREE.Group();
-  const radius = Math.max(3.4, Math.sqrt(Math.max(1, node.val || 1)) * 2.5);
+  selectedNodeId: string | null,
+  impactTargetId: string | null,
+  impactHopsMap: Map<string, number>,
+  theme: "dark" | "light" = "dark",
+  hoverNeighbors?: Set<string> | null
+): string {
+  const dimmed = theme === "light" ? "#d1d8e3" : "#252a36";
 
-  const sphereMat = new THREE.MeshStandardMaterial({
-    color: new THREE.Color(color),
-    emissive: new THREE.Color(color),
-    emissiveIntensity: isHighlighted ? 0.32 : isDimmed ? 0.02 : 0.12,
-    roughness: 0.48,
-    metalness: 0.12,
-    transparent: isDimmed,
-    opacity: isDimmed ? 0.22 : 0.96,
-  });
-  const sphere = new THREE.Mesh(SHARED_SPHERE_GEO, sphereMat);
-  sphere.scale.setScalar(radius);
-  group.add(sphere);
-
-  if (isHighlighted) {
-    const haloMat = new THREE.MeshBasicMaterial({
-      color: new THREE.Color(color),
-      transparent: true,
-      opacity: 0.2,
-    });
-    const halo = new THREE.Mesh(SHARED_HALO_GEO, haloMat);
-    halo.scale.setScalar(radius);
-    group.add(halo);
+  if (impactTargetId) {
+    if (node.id === impactTargetId) return "#d96b6b";
+    const hop = impactHopsMap.get(node.id);
+    if (hop === 1) return "#4176e6";
+    if (hop !== undefined) return "#7da4f2";
+    return dimmed;
   }
 
-  if (!isDimmed) {
-    const rawLabel = resolveDisplayLabel(node, labelMode);
-    const labelText = rawLabel.length > 22 ? `${rawLabel.slice(0, 21)}…` : rawLabel;
-    const texture = getCachedLabelTexture(labelText, color, isHighlighted, theme);
-    if (texture) {
-      const spriteMat = new THREE.SpriteMaterial({
-        map: texture,
-        transparent: true,
-        depthWrite: false,
+  if (hoverNeighbors && hoverNeighbors.size > 0 && !hoverNeighbors.has(node.id)) {
+    return dimmed;
+  }
+
+  if (selectedNodeId && node.id === selectedNodeId) {
+    return theme === "light" ? "#1e293b" : "#ffffff";
+  }
+
+  return colorForType(node.type, theme);
+}
+
+export function resolveLinkColor(
+  link: GraphEdge,
+  selectedNodeId: string | null,
+  impactTargetId: string | null,
+  impactHopsMap: Map<string, number>,
+  theme: "dark" | "light" = "dark",
+  hoveredNodeId?: string | null
+): string {
+  const s = endpointId(link.source);
+  const t = endpointId(link.target);
+  const faint = theme === "light" ? "rgba(15, 23, 42, 0.05)" : "rgba(255, 255, 255, 0.04)";
+
+  if (impactTargetId) {
+    const active =
+      s === impactTargetId || t === impactTargetId || impactHopsMap.has(s) || impactHopsMap.has(t);
+    return active ? "rgba(65, 118, 230, 0.86)" : faint;
+  }
+
+  if (hoveredNodeId) {
+    return s === hoveredNodeId || t === hoveredNodeId
+      ? theme === "light"
+        ? "rgba(53, 100, 204, 0.88)"
+        : "rgba(65, 118, 230, 0.92)"
+      : faint;
+  }
+
+  if (selectedNodeId && (s === selectedNodeId || t === selectedNodeId)) {
+    return theme === "light" ? "rgba(53, 100, 204, 0.88)" : "rgba(65, 118, 230, 0.92)";
+  }
+
+  if (link.relation === "hierarchy") {
+    return theme === "light" ? "rgba(51, 65, 85, 0.16)" : "rgba(148, 163, 184, 0.14)";
+  }
+  if (link.relation === "citation") {
+    return theme === "light" ? "rgba(65, 118, 230, 0.44)" : "rgba(100, 143, 232, 0.42)";
+  }
+  return theme === "light" ? "rgba(51, 65, 85, 0.3)" : "rgba(148, 163, 184, 0.28)";
+}
+
+/**
+ * O(N) spatial-hash-grid collision force so 2D nodes never pile on top of each other,
+ * scaling cleanly even to 5,000-10,000+ nodes without O(N^2) freezes.
+ */
+export function createCollideForce(minDistance = 26) {
+  let nodes: GraphNode[] = [];
+  const force = (alpha: number) => {
+    const n = nodes.length;
+    if (n < 2) return;
+    const strength = Math.min(0.65, alpha * 0.9);
+    const cellSize = Math.max(36, minDistance * 1.8);
+    const invCell = 1 / cellSize;
+    const grid = new Map<number, number[]>();
+    const cellKey = (cx: number, cy: number) => ((cx + 32768) << 16) ^ (cy + 32768);
+
+    for (let i = 0; i < n; i++) {
+      const a = nodes[i];
+      const key = cellKey(Math.floor((a.x ?? 0) * invCell), Math.floor((a.y ?? 0) * invCell));
+      let bucket = grid.get(key);
+      if (!bucket) {
+        bucket = [];
+        grid.set(key, bucket);
+      }
+      bucket.push(i);
+    }
+
+    for (let i = 0; i < n; i++) {
+      const a = nodes[i];
+      const ax = a.x ?? 0;
+      const ay = a.y ?? 0;
+      const ra = Math.sqrt(Math.max(1.2, Math.sqrt(a.val || 1) * 1.4)) * 3.4 + minDistance * 0.5;
+      const gcx = Math.floor(ax * invCell);
+      const gcy = Math.floor(ay * invCell);
+
+      for (let ox = -1; ox <= 1; ox++) {
+        for (let oy = -1; oy <= 1; oy++) {
+          const bucket = grid.get(cellKey(gcx + ox, gcy + oy));
+          if (!bucket) continue;
+          for (let k = 0; k < bucket.length; k++) {
+            const j = bucket[k];
+            if (j <= i) continue;
+            const b = nodes[j];
+            const bx = b.x ?? 0;
+            const by = b.y ?? 0;
+            const rb =
+              Math.sqrt(Math.max(1.2, Math.sqrt(b.val || 1) * 1.4)) * 3.4 + minDistance * 0.5;
+            let dx = bx - ax;
+            let dy = by - ay;
+            let dist = Math.hypot(dx, dy);
+            const minDist = ra + rb;
+            if (dist < minDist) {
+              if (dist < 0.01) {
+                dx = (i % 2 === 0 ? 1 : -1) * 0.5;
+                dy = (j % 2 === 0 ? 1 : -1) * 0.5;
+                dist = Math.hypot(dx, dy);
+              }
+              const push = ((minDist - dist) / dist) * 0.5 * strength;
+              const oxPush = dx * push;
+              const oyPush = dy * push;
+              a.vx = (a.vx ?? 0) - oxPush;
+              a.vy = (a.vy ?? 0) - oyPush;
+              b.vx = (b.vx ?? 0) + oxPush;
+              b.vy = (b.vy ?? 0) + oyPush;
+            }
+          }
+        }
+      }
+    }
+  };
+  force.initialize = (nextNodes: GraphNode[]) => {
+    nodes = nextNodes;
+  };
+  return force;
+}
+
+/**
+ * Gentle Obsidian-style center gravity so orphans and outer clusters stay
+ * framed cohesively around the core instead of drifting far away.
+ */
+export function createCenterGravityForce(strength = 0.045) {
+  let nodes: GraphNode[] = [];
+  const force = (alpha: number) => {
+    const k = strength * alpha;
+    for (const node of nodes) {
+      node.vx = (node.vx ?? 0) - (node.x ?? 0) * k;
+      node.vy = (node.vy ?? 0) - (node.y ?? 0) * k;
+    }
+  };
+  force.initialize = (nextNodes: GraphNode[]) => {
+    nodes = nextNodes;
+  };
+  return force;
+}
+
+/**
+ * Draw an Obsidian-style straight 2D link with smooth dimming and a crisp
+ * directional arrow seated cleanly outside the target node border when active.
+ */
+export function draw2DLink(
+  ctx: CanvasRenderingContext2D,
+  link: GraphEdge,
+  globalScale: number,
+  isActive: boolean,
+  dimFactor: number,
+  theme: "dark" | "light"
+): void {
+  const src = link.source as GraphNode;
+  const tgt = link.target as GraphNode;
+  if (
+    typeof src === "string" ||
+    typeof tgt === "string" ||
+    src.x === undefined ||
+    src.y === undefined ||
+    tgt.x === undefined ||
+    tgt.y === undefined
+  ) {
+    return;
+  }
+
+  const dx = tgt.x - src.x;
+  const dy = tgt.y - src.y;
+  const dist = Math.hypot(dx, dy);
+  if (dist < 1e-3) return;
+
+  const isLight = theme === "light";
+  const scaleNorm = Math.sqrt(Math.max(0.45, globalScale));
+  const targetRadius = Math.sqrt(Math.max(1.2, Math.sqrt(tgt.val || 1) * 1.4)) * 3.4;
+
+  ctx.save();
+  if (isActive) {
+    ctx.strokeStyle = isLight ? "rgba(53, 100, 204, 0.88)" : "rgba(65, 118, 230, 0.92)";
+    ctx.lineWidth = Math.max(1.1, 1.55 / scaleNorm);
+  } else {
+    const baseAlpha =
+      link.relation === "hierarchy"
+        ? isLight
+          ? 0.12
+          : 0.1
+        : link.relation === "citation"
+          ? isLight
+            ? 0.3
+            : 0.28
+          : isLight
+            ? 0.22
+            : 0.2;
+    const alpha = baseAlpha * dimFactor;
+    ctx.strokeStyle = isLight
+      ? `rgba(71, 85, 105, ${alpha.toFixed(3)})`
+      : `rgba(148, 163, 184, ${alpha.toFixed(3)})`;
+    ctx.lineWidth = Math.max(0.55, 0.8 / scaleNorm);
+  }
+
+  ctx.beginPath();
+  ctx.moveTo(src.x, src.y);
+  ctx.lineTo(tgt.x, tgt.y);
+  ctx.stroke();
+
+  // Crisp tiny Obsidian-style directional chevron on active links, seated outside target dot
+  if (isActive && dist > targetRadius + 8) {
+    const ux = dx / dist;
+    const uy = dy / dist;
+    const arrowLen = Math.max(3.6, Math.min(6.2, 5.2 / scaleNorm));
+    const arrowHalfW = arrowLen * 0.56;
+    const tipX = tgt.x - ux * (targetRadius + 2.4 / scaleNorm);
+    const tipY = tgt.y - uy * (targetRadius + 2.4 / scaleNorm);
+    const baseX = tipX - ux * arrowLen;
+    const baseY = tipY - uy * arrowLen;
+    const px = -uy * arrowHalfW;
+    const py = ux * arrowHalfW;
+
+    ctx.fillStyle = isLight ? "#3564cc" : "#4176e6";
+    ctx.beginPath();
+    ctx.moveTo(tipX, tipY);
+    ctx.lineTo(baseX + px, baseY + py);
+    ctx.lineTo(baseX - px, baseY - py);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  ctx.restore();
+}
+
+/**
+ * Obsidian-style borderless floating typography on 2D Canvas with smooth zoom fade.
+ */
+export function draw2DNodeLabel(
+  ctx: CanvasRenderingContext2D,
+  label: string,
+  x: number,
+  y: number,
+  radius: number,
+  globalScale: number,
+  isHighlight: boolean,
+  theme: "dark" | "light",
+  alpha = 1
+): void {
+  const fontSize = Math.max(9, Math.min(12, 11 / Math.sqrt(Math.max(0.45, globalScale))));
+  const labelY = y + radius + 5 / Math.max(0.65, globalScale) + 2;
+
+  ctx.save();
+  ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+  ctx.font = `${isHighlight ? "500 " : "400 "}${fontSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "top";
+
+  // Subtle backdrop stroke for crisp legibility over hairline links without boxy pills
+  ctx.lineWidth = Math.max(2, 2.8 / Math.max(0.65, globalScale));
+  ctx.lineJoin = "round";
+  ctx.strokeStyle = theme === "light" ? "rgba(232, 238, 245, 0.95)" : "rgba(20, 20, 21, 0.94)";
+  ctx.strokeText(label, x, labelY);
+
+  ctx.fillStyle = isHighlight
+    ? theme === "light"
+      ? "#0f172a"
+      : "#ededed"
+    : theme === "light"
+      ? "rgba(30, 41, 59, 0.9)"
+      : "rgba(161, 161, 166, 0.9)";
+  ctx.fillText(label, x, labelY);
+  ctx.restore();
+}
+
+/**
+ * Draw an Obsidian/Figma-style zoomable architectural dot grid inside 2D canvas.
+ */
+export function draw2DDotGrid(
+  ctx: CanvasRenderingContext2D,
+  globalScale: number,
+  theme: "dark" | "light"
+): void {
+  const transform = ctx.getTransform();
+  const w = ctx.canvas.width;
+  const h = ctx.canvas.height;
+  if (!transform.a || !w || !h) return;
+
+  const invScale = 1 / transform.a;
+  const minX = -transform.e * invScale;
+  const minY = -transform.f * invScale;
+  const maxX = (w - transform.e) * invScale;
+  const maxY = (h - transform.f) * invScale;
+
+  const step = globalScale < 0.35 ? 112 : globalScale < 0.7 ? 56 : 28;
+  const startX = Math.floor(minX / step) * step;
+  const startY = Math.floor(minY / step) * step;
+
+  ctx.save();
+  ctx.fillStyle = theme === "light" ? "rgba(15, 23, 42, 0.08)" : "rgba(255, 255, 255, 0.052)";
+  const dotR = Math.max(0.7, Math.min(1.5, 1.05 / Math.sqrt(Math.max(0.3, globalScale))));
+  for (let x = startX; x <= maxX; x += step) {
+    for (let y = startY; y <= maxY; y += step) {
+      ctx.fillRect(x - dotR / 2, y - dotR / 2, dotR, dotR);
+    }
+  }
+  ctx.restore();
+}
+
+export function computeLocalImpact(
+  targetId: string,
+  nodes: GraphNode[],
+  links: GraphEdge[],
+  hops: number
+): {
+  target: string;
+  hops: number;
+  impacted_count: number;
+  impacted: Array<{
+    id: string;
+    hop: number;
+    relation: "link" | "citation";
+    path: string;
+    owner: string;
+    label: string;
+  }>;
+} {
+  const nodeMap = new Map(nodes.map((n) => [n.id, n]));
+  const incoming = new Map<string, Array<{ source: string; relation: "link" | "citation" }>>();
+
+  for (const edge of links) {
+    if (edge.relation === "hierarchy") continue;
+    const src = endpointId(edge.source);
+    const dst = endpointId(edge.target);
+    if (!incoming.has(dst)) incoming.set(dst, []);
+    incoming.get(dst)!.push({
+      source: src,
+      relation: edge.relation === "citation" ? "citation" : "link",
+    });
+  }
+
+  const visited = new Set<string>([targetId]);
+  const queue: Array<{ id: string; depth: number }> = [{ id: targetId, depth: 0 }];
+  const impacted: Array<{
+    id: string;
+    hop: number;
+    relation: "link" | "citation";
+    path: string;
+    owner: string;
+    label: string;
+  }> = [];
+
+  while (queue.length > 0) {
+    const curr = queue.shift()!;
+    if (curr.depth >= hops) continue;
+    for (const edge of incoming.get(curr.id) ?? []) {
+      if (visited.has(edge.source)) continue;
+      visited.add(edge.source);
+      const meta = nodeMap.get(edge.source);
+      impacted.push({
+        id: edge.source,
+        hop: curr.depth + 1,
+        relation: edge.relation,
+        path: meta?.path ?? `${edge.source}.md`,
+        owner: meta?.owner ?? "",
+        label: meta?.label ?? edge.source,
       });
-      const sprite = new THREE.Sprite(spriteMat);
-      const scaleFactor = isHighlighted ? 0.155 : 0.12;
-      const img = texture.image as HTMLCanvasElement;
-      sprite.scale.set(img.width * scaleFactor, img.height * scaleFactor, 1);
-      sprite.position.set(0, -(radius + 6), 0);
-      group.add(sprite);
+      queue.push({ id: edge.source, depth: curr.depth + 1 });
     }
   }
 
-  return group;
+  return {
+    target: targetId,
+    hops,
+    impacted_count: impacted.length,
+    impacted,
+  };
 }

@@ -4,12 +4,12 @@
 
 [![Vue 3](https://img.shields.io/badge/Vue-3.5-42b883.svg)](https://vuejs.org/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5-3178c6.svg)](https://www.typescriptlang.org/)
-[![Three.js](https://img.shields.io/badge/Three.js-WebGL-000000.svg)](https://threejs.org/)
+[![Pure Canvas 2D & 3D](https://img.shields.io/badge/Canvas-零依赖%202D%20%26%203D-2563eb.svg)](#核心特性)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](./LICENSE)
 
-基于 **Vue 3 + TypeScript + Vite + Pinia + Vue Router（Hash 模式）+ Element Plus + Three.js** 构建的纯前端 **OKF 2D / 3D 知识图谱工作台**。
+基于 **Vue 3 + TypeScript + Vite + Pinia + Vue Router（Hash 模式）+ Element Plus** 与 **零依赖纯 HTML5 Canvas 2D / 3D 引擎** 构建的纯前端 **OKF 知识图谱工作台**。
 
-`okf-graph` 直接消费 [`okf-memory`](https://github.com/choococo/okf-memory)（`okf graph`）导出的标准 Graph JSON v0.1.0（或任意兼容 OKF 契约的后端服务），提供 2D/3D 无缝切换、N-hop 变更影响高亮、可点击 `[[双链]]`、Markdown 预览编辑与 Lint 体检视图。
+`okf-graph` 直接消费 [`okf-memory`](https://github.com/choococo/okf-memory)（`okf graph`）导出的标准 Graph JSON v0.1.0（或任意兼容 OKF 契约的后端服务），提供类似 Obsidian 的产品级交互体验：2D/3D 无缝切换、`⌘K` 快速跳转、Local Graph 局部子图、N-hop 变更影响高亮、可点击 `[[双链]]`、Markdown 预览编辑与 Lint 体检视图。
 
 ---
 
@@ -23,18 +23,26 @@
 
 ![OKF Graph 影响分析视图](./docs/images/graph-impact.png)
 
-### 3D WebGL 立体图谱（Three.js）
+### 3D 纯 Canvas 空间视图（零 Three.js 依赖）
 
-![OKF Graph 3D WebGL 视图](./docs/images/graph-3d.png)
+![OKF Graph 3D 空间视图](./docs/images/graph-3d.png)
+
+### Obsidian Prism 浅色模式与显示配置面板
+
+![OKF Graph Obsidian Prism 浅色模式](./docs/images/graph-light-prism.png)
 
 ---
 
 ## 核心特性
 
-- **纯前端现代 Vue 3 工程**：采用 Pinia 状态管理、Vue Router（Hash 路由：`#/`、`#/lint`、`#/schema`）、Element Plus + Icons 与原生深浅双主题联动。
-- **2D / 3D 交互式知识图谱**：高性能 2D Canvas（`force-graph`）与 Three.js WebGL 3D（`3d-force-graph` + 自定义发光球体、选中光环与 3D 悬浮文字 Sprite 标签）一键切换。
+- **零依赖纯 HTML5 Canvas 2D / 3D 引擎**：彻底移除 Three.js / WebGL / `force-graph`，自研 `SpatialCanvas2D` 与 `SpatialCanvas3D` 引擎——基于 SoA 紧凑型 TypedArray 内存布局、零 GC 扁平链表 O(N) 空间哈希网格、分桶批处理 `ctx.stroke()`、视口裁剪与按需渲染（静止 0% CPU），可流畅承载 **5,000–10,000+ 节点**。
+- **Obsidian 级交互与美化控制**：
+  - `⌘K` Quick Switcher 快速检索（`↑/↓/↵/Esc`）、节点检查器 `←/→` 历史回溯与面包屑、可折叠 `Properties`、`Backlinks`/`Outgoing` 双向悬停高亮联动；
+  - 支持 **Local Graph**（快捷键 `L`，`1/2/3`-hop 局部隔离）、无抖动 **Force / Radial / Tree** 布局、**Replay layout** 生长动画与左下角实时悬停节点读数；
+  - 可折叠 **Settings** 面板（`Display`：`Filename/Title`、强调色切换、`Arrows`、`Dot Grid` / `Spatial Guides`、`Text Fade`、`Node Size`、`Link Thickness`；`Forces` 力学调优；`Filters & Types` 分组悬停聚光）。
+- **石墨暗色 & Obsidian Prism 浅色双主题**：防刺眼低饱和蓝灰画布（`#e8eef5` + `#2563eb` Prism Blue 主轴）搭配专属高对比度浅/暗节点色阶。
 - **零后端即开即用 + 实时 API 双模式**：
-  - 未连接后端时自动加载内置 OKF 示例大脑；
+  - 未连接后端时自动加载内置 22 节点企业示例大脑（并支持一键切换 10 节点个人开发记忆示例）；
   - 点击右上角 **Import JSON** 直接离线导入 `okf graph . --format json` 导出的任意图谱；
   - 配置 `VITE_API_BASE`（或开发代理）即可无缝对接实时后端读写 `.md`。
 - **变更影响分析 & 体检视图**：支持 1-hop / 2-hop Blast Radius 高亮；独立 `#/lint` 页面展示所有告警并一键跳转聚焦节点。

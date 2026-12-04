@@ -4,12 +4,12 @@
 
 [![Vue 3](https://img.shields.io/badge/Vue-3.5-42b883.svg)](https://vuejs.org/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5-3178c6.svg)](https://www.typescriptlang.org/)
-[![Three.js](https://img.shields.io/badge/Three.js-WebGL-000000.svg)](https://threejs.org/)
+[![Pure Canvas 2D & 3D](https://img.shields.io/badge/Canvas-Zero--Dep%202D%20%26%203D-2563eb.svg)](#features)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](./LICENSE)
 
-Pure frontend **2D & 3D Knowledge Graph Studio** for **Open Knowledge Format (OKF)** built with **Vue 3 + TypeScript + Vite + Pinia + Vue Router (Hash) + Element Plus + Three.js**.
+Pure frontend **2D & 3D Knowledge Graph Studio** for **Open Knowledge Format (OKF)** built with **Vue 3 + TypeScript + Vite + Pinia + Vue Router (Hash) + Element Plus** and a **zero-dependency HTML5 Canvas 2D & 3D engine**.
 
-`okf-graph` consumes the standard Graph JSON v0.1.0 contract exported by [`okf-memory`](https://github.com/choococo/okf-memory) (`okf graph`) (or any compatible OKF backend API) and provides an interactive 2D/3D knowledge graph explorer with N-hop Blast Radius highlighting, clickable `[[wiki-links]]`, Markdown preview/editing, and lint diagnostics.
+`okf-graph` consumes the standard Graph JSON v0.1.0 contract exported by [`okf-memory`](https://github.com/choococo/okf-memory) (`okf graph`) (or any compatible OKF backend API) and provides an Obsidian-inspired 2D/3D spatial graph studio with `⌘K` Quick Switcher, Local Graph ego isolation, N-hop Blast Radius highlighting, clickable `[[wiki-links]]`, Markdown preview/editing, and lint diagnostics.
 
 ---
 
@@ -23,18 +23,26 @@ Pure frontend **2D & 3D Knowledge Graph Studio** for **Open Knowledge Format (OK
 
 ![OKF Graph Blast Radius Impact](./docs/images/graph-impact.png)
 
-### 3D WebGL View (Three.js)
+### 3D Pure-Canvas Spatial View (Zero Three.js)
 
-![OKF Graph 3D WebGL View](./docs/images/graph-3d.png)
+![OKF Graph 3D Spatial View](./docs/images/graph-3d.png)
+
+### Obsidian Prism Light Mode & Display Settings
+
+![OKF Graph Obsidian Prism Light Mode](./docs/images/graph-light-prism.png)
 
 ---
 
 ## Features
 
-- **Pure Vue 3 + TypeScript Architecture**: Powered by Pinia state management, Vue Router (Hash mode: `#/`, `#/lint`, `#/schema`), and Element Plus + Icons with native dark/light theme sync.
-- **2D & 3D Interactive Graph**: Toggle seamlessly between 2D Canvas (`force-graph`) and Three.js WebGL 3D (`3d-force-graph` + custom glowing spheres, selection halos, and 3D floating label sprites).
+- **Zero-Dependency Pure Canvas 2D & 3D Engine**: No Three.js, WebGL, or `force-graph` bloat — both 2D (`SpatialCanvas2D`) and perspective 3D (`SpatialCanvas3D`) run on Structure-of-Arrays (`Float32Array` / `Uint32Array` / `Int32Array`) buffers, zero-GC flat linked-list O(N) spatial hash grids, batched `ctx.stroke()` edge rendering, frustum culling, and demand-driven `requestAnimationFrame` (0% idle CPU) to scale smoothly to **5,000–10,000+ nodes**.
+- **Obsidian-Grade Navigation & Controls**:
+  - `⌘K` Quick Switcher modal (`↑/↓/↵/Esc`), Inspector `←/→` history & breadcrumbs, collapsible `Properties`, `Backlinks`/`Outgoing` tabs with live canvas hover-sync;
+  - **Local Graph** (`L` shortcut, `1/2/3`-hop ego isolation), **Force / Radial / Tree** cycle-safe layouts, **Replay layout** timelapse animation, and live bottom-left hover readout;
+  - Collapsible **Settings** panel (`Display`: `Filename/Title`, accent swatches, `Arrows`, `Dot Grid` / `Spatial Guides`, `Text Fade`, `Node Size`, `Link Thickness`; `Forces`: `Center`, `Repel`, `Link Force`, `Link Distance`; `Filters & Types` with group hover spotlight).
+- **Graphite Dark & Obsidian Prism Light Themes**: Anti-glare blue-slate light palette (`#e8eef5` canvas, `#2563eb` Prism Blue hubs) paired with dedicated high-contrast light/dark node palettes.
 - **Zero-Backend Ready + Live API Support**:
-  - Loads a built-in OKF Sample Brain automatically when no backend is attached;
+  - Loads a built-in 22-node Enterprise Brain (and 10-node Personal Memory preset) automatically when no backend is attached;
   - Click **Import JSON** to open any `okf graph . --format json` export offline;
   - Set `VITE_API_BASE` (or Vite `/api` proxy) to connect a live OKF backend for real-time Markdown editing and lint checks.
 - **Blast Radius & Lint Diagnostics**: Highlight 1-hop / 2-hop downstream dependents directly on the graph; inspect all lint errors/warnings in `#/lint` with one-click locate.

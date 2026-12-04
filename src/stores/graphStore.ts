@@ -19,15 +19,43 @@ import type {
   LintReport,
   NodeDetail,
 } from "@/types/graph";
-import { endpointId, type LabelMode } from "@/utils/graphHelpers";
+import {
+  endpointId,
+  type AccentPreset,
+  type LabelMode,
+  type LayoutMode,
+} from "@/utils/graphHelpers";
 
 export const useGraphStore = defineStore("okf-graph", () => {
   const rawGraph = ref<GraphExport | null>(null);
   const sourceMode = ref<DataSourceMode>("demo");
   const viewMode = ref<"2d" | "3d">("2d");
   const theme = ref<"dark" | "light">("dark");
+  const accentPreset = ref<AccentPreset>("blue");
   const labelMode = ref<LabelMode>("filename");
+  const layoutMode = ref<LayoutMode>("force");
   const showHierarchy = ref(true);
+  const showOrphans = ref(true);
+  const showArrows = ref(false);
+  const showGrid = ref(false);
+  const showGuides = ref(true);
+  const nodeScale = ref(1.0);
+  const linkThickness = ref(1.0);
+  const textFade = ref(0.85);
+  const centerForce = ref(0.028);
+  const linkForce = ref(0.055);
+  const repulsion = ref(420);
+  const linkDistance = ref(108);
+  const showSettings = ref(false);
+  const autoRotate = ref(true);
+
+  // Obsidian product-grade navigation & local-graph state
+  const localGraphRootId = ref<string | null>(null);
+  const localGraphDepth = ref<1 | 2 | 3>(1);
+  const externalHoverNodeId = ref<string | null>(null);
+  const highlightedType = ref<string | null>(null);
+  const navHistory = ref<string[]>([]);
+  const navIndex = ref(-1);
 
   const includeSources = ref(false);
   const includeJournals = ref(false);
@@ -47,16 +75,60 @@ export const useGraphStore = defineStore("okf-graph", () => {
 
   const filteredGraph = computed<{ nodes: GraphNode[]; links: GraphEdge[] }>(() => {
     if (!rawGraph.value) return { nodes: [], links: [] };
-    const nodes = rawGraph.value.nodes.filter((n) => !hiddenTypes.value.has(n.type));
+    let nodes = rawGraph.value.nodes.filter((n) => !hiddenTypes.value.has(n.type));
     const visibleIds = new Set(nodes.map((n) => n.id));
-    const links = rawGraph.value.links.filter(
+    let links = rawGraph.value.links.filter(
       (l) =>
         (showHierarchy.value || l.relation !== "hierarchy") &&
         visibleIds.has(endpointId(l.source)) &&
         visibleIds.has(endpointId(l.target))
     );
+
+    // Obsidian Local Graph ego-network isolation (1/2/3 hops around root)
+    if (localGraphRootId.value && visibleIds.has(localGraphRootId.value)) {
+      const adj = new Map<string, Set<string>>();
+      for (const l of links) {
+        const s = endpointId(l.source);
+        const t = endpointId(l.target);
+        if (!adj.has(s)) adj.set(s, new Set());
+        if (!adj.has(t)) adj.set(t, new Set());
+        adj.get(s)!.add(t);
+        adj.get(t)!.add(s);
+      }
+      const keep = new Set<string>([localGraphRootId.value]);
+      const queue: Array<{ id: string; depth: number }> = [
+        { id: localGraphRootId.value, depth: 0 },
+      ];
+      while (queue.length > 0) {
+        const curr = queue.shift()!;
+        if (curr.depth >= localGraphDepth.value) continue;
+        for (const nb of adj.get(curr.id) ?? []) {
+          if (!keep.has(nb)) {
+            keep.add(nb);
+            queue.push({ id: nb, depth: curr.depth + 1 });
+          }
+        }
+      }
+      nodes = nodes.filter((n) => keep.has(n.id));
+      links = links.filter((l) => keep.has(endpointId(l.source)) && keep.has(endpointId(l.target)));
+      return { nodes, links };
+    }
+
+    if (!showOrphans.value) {
+      const connected = new Set<string>();
+      for (const l of links) {
+        connected.add(endpointId(l.source));
+        connected.add(endpointId(l.target));
+      }
+      nodes = nodes.filter((n) => connected.has(n.id));
+    }
     return { nodes, links };
   });
+
+  const canGoBack = computed(() => navIndex.value > 0);
+  const canGoForward = computed(
+    () => navIndex.value >= 0 && navIndex.value < navHistory.value.length - 1
+  );
 
   const typeCounts = computed(() => {
     const counts = new Map<string, number>();
@@ -89,6 +161,37 @@ export const useGraphStore = defineStore("okf-graph", () => {
 
   function resetFilters(): void {
     hiddenTypes.value = new Set();
+  }
+
+  function resetDisplayDefaults(): void {
+    accentPreset.value = "blue";
+    labelMode.value = "filename";
+    showHierarchy.value = true;
+    showOrphans.value = true;
+    showArrows.value = false;
+    showGrid.value = false;
+    showGuides.value = true;
+    nodeScale.value = 1.0;
+    linkThickness.value = 1.0;
+    textFade.value = 0.85;
+    centerForce.value = 0.028;
+    linkForce.value = 0.055;
+    repulsion.value = 420;
+    linkDistance.value = 108;
+    hiddenTypes.value = new Set();
+  }
+
+  function enterLocalGraph(nodeId: string, depth: 1 | 2 | 3 = 1): void {
+    localGraphRootId.value = nodeId;
+    localGraphDepth.value = depth;
+  }
+
+  function exitLocalGraph(): void {
+    localGraphRootId.value = null;
+  }
+
+  function setLocalGraphDepth(depth: 1 | 2 | 3): void {
+    localGraphDepth.value = depth;
   }
 
   function clearImpact(): void {
@@ -164,6 +267,9 @@ export const useGraphStore = defineStore("okf-graph", () => {
     }
     clearSelection();
     clearImpact();
+    exitLocalGraph();
+    navHistory.value = [];
+    navIndex.value = -1;
   }
 
   function loadDemo(): void {
@@ -183,10 +289,23 @@ export const useGraphStore = defineStore("okf-graph", () => {
     };
     clearSelection();
     clearImpact();
+    exitLocalGraph();
+    navHistory.value = [];
+    navIndex.value = -1;
   }
 
-  async function selectNode(nodeId: string): Promise<void> {
+  async function selectNode(nodeId: string, recordHistory = true): Promise<void> {
     selectedNodeId.value = nodeId;
+    externalHoverNodeId.value = null;
+    if (recordHistory) {
+      const currentId = navHistory.value[navIndex.value];
+      if (currentId !== nodeId) {
+        const sliced = navHistory.value.slice(0, navIndex.value + 1);
+        sliced.push(nodeId);
+        navHistory.value = sliced.slice(-40);
+        navIndex.value = navHistory.value.length - 1;
+      }
+    }
     if (sourceMode.value === "api") {
       activeDetail.value = await fetchNodeApi(nodeId);
       return;
@@ -194,6 +313,9 @@ export const useGraphStore = defineStore("okf-graph", () => {
 
     const node = rawGraph.value?.nodes.find((n) => n.id === nodeId);
     if (!node) return;
+    const outboundLines = (rawGraph.value?.links ?? [])
+      .filter((l) => endpointId(l.source) === node.id)
+      .map((l) => `- [[${endpointId(l.target)}]]`);
     const fallbackMd = [
       `---`,
       `type: ${node.type}`,
@@ -205,11 +327,7 @@ export const useGraphStore = defineStore("okf-graph", () => {
       `# ${node.label}`,
       ``,
       `Concept node \`${node.id}\` in group **${node.group}**.`,
-      ``,
-      `## Related Links`,
-      ...(rawGraph.value?.links ?? [])
-        .filter((l) => endpointId(l.source) === node.id)
-        .map((l) => `- [[${endpointId(l.target)}]]`),
+      ...(outboundLines.length ? [``, `## Related Links`, ...outboundLines] : []),
     ].join("\n");
     const content =
       sourceMode.value === "demo"
@@ -263,6 +381,22 @@ export const useGraphStore = defineStore("okf-graph", () => {
     }
   }
 
+  async function goBack(): Promise<string | null> {
+    if (!canGoBack.value) return null;
+    navIndex.value -= 1;
+    const id = navHistory.value[navIndex.value];
+    await selectNode(id, false);
+    return id;
+  }
+
+  async function goForward(): Promise<string | null> {
+    if (!canGoForward.value) return null;
+    navIndex.value += 1;
+    const id = navHistory.value[navIndex.value];
+    await selectNode(id, false);
+    return id;
+  }
+
   async function runImpact(hops: number): Promise<void> {
     if (!selectedNodeId.value || !rawGraph.value) return;
     const report =
@@ -281,8 +415,35 @@ export const useGraphStore = defineStore("okf-graph", () => {
     sourceMode,
     viewMode,
     theme,
+    accentPreset,
     labelMode,
+    layoutMode,
     showHierarchy,
+    showOrphans,
+    showArrows,
+    showGrid,
+    showGuides,
+    nodeScale,
+    linkThickness,
+    textFade,
+    centerForce,
+    linkForce,
+    repulsion,
+    linkDistance,
+    showSettings,
+    autoRotate,
+    localGraphRootId,
+    localGraphDepth,
+    externalHoverNodeId,
+    highlightedType,
+    canGoBack,
+    canGoForward,
+    enterLocalGraph,
+    exitLocalGraph,
+    setLocalGraphDepth,
+    goBack,
+    goForward,
+    resetDisplayDefaults,
     includeSources,
     includeJournals,
     hiddenTypes,

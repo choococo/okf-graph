@@ -1,48 +1,116 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
-import { Close, Connection, DocumentChecked } from "@element-plus/icons-vue";
+import { ElMessage } from "element-plus";
+import {
+  ArrowDown,
+  ArrowLeft,
+  ArrowRight,
+  Close,
+  Connection,
+  CopyDocument,
+  DocumentChecked,
+  Share,
+} from "@element-plus/icons-vue";
 import { marked } from "marked";
-import type { NodeDetail } from "@/types/graph";
+import type { GraphNode, NodeDetail } from "@/types/graph";
+import { colorForType, resolveDisplayLabel } from "@/utils/graphHelpers";
 
 const props = defineProps<{
   detail: NodeDetail;
   saving: boolean;
+  hasImpact?: boolean;
+  isLocalRoot?: boolean;
+  canGoBack?: boolean;
+  canGoForward?: boolean;
+  allNodes?: GraphNode[];
 }>();
 
 const emit = defineEmits<{
   (e: "close"): void;
   (e: "navigate", nodeId: string): void;
+  (e: "hover-node", nodeId: string | null): void;
   (e: "save", content: string): void;
   (e: "impact", hops: number): void;
+  (e: "clear-impact"): void;
+  (e: "toggle-local"): void;
+  (e: "back"): void;
+  (e: "forward"): void;
 }>();
 
 const activeTab = ref<"preview" | "edit">("preview");
+const propsExpanded = ref(true);
+const linksTab = ref<"inbound" | "outbound">("inbound");
 const draft = ref(props.detail.content);
 
 watch(
   () => props.detail,
   (next) => {
     draft.value = next.content;
+    if (next.inbound.length === 0 && next.outbound.length > 0) {
+      linksTab.value = "outbound";
+    } else if (next.outbound.length === 0 && next.inbound.length > 0) {
+      linksTab.value = "inbound";
+    }
   }
 );
+
+const nodeMap = computed(() => new Map((props.allNodes ?? []).map((n) => [n.id, n])));
+
+const breadcrumbParts = computed(() => {
+  const parts = props.detail.id.split("/").filter(Boolean);
+  return parts.length ? parts : [props.detail.id];
+});
 
 const renderedHtml = computed(() => {
   const stripped = props.detail.content.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, "");
   const withLinks = stripped.replace(
     /\[\[([^\]|#]+)(?:#[^\]|]+)?(?:\|([^\]]+))?\]\]/g,
     (_m, target: string, alias?: string) => {
-      const label = alias || target;
-      return `<a class="wiki-link" data-node="${target.trim()}">${label}</a>`;
+      const clean = target.trim();
+      const label = alias || clean;
+      return `<a class="wiki-link" data-node="${clean}">${label}</a>`;
     }
   );
   return marked.parse(withLinks, { async: false }) as string;
 });
 
+function nodeMeta(id: string): { label: string; type: string } {
+  const found = nodeMap.value.get(id);
+  if (found) {
+    return { label: found.label || resolveDisplayLabel(found, "filename"), type: found.type };
+  }
+  return { label: id.split("/").pop() || id, type: "concept" };
+}
+
 function handlePreviewClick(e: MouseEvent): void {
   const target = e.target as HTMLElement | null;
   if (target?.classList.contains("wiki-link") && target.dataset.node) {
     e.preventDefault();
+    emit("hover-node", null);
     emit("navigate", target.dataset.node);
+  }
+}
+
+function handlePreviewMouseOver(e: MouseEvent): void {
+  const target = e.target as HTMLElement | null;
+  if (target?.classList.contains("wiki-link") && target.dataset.node) {
+    emit("hover-node", target.dataset.node);
+  }
+}
+
+function handlePreviewMouseOut(e: MouseEvent): void {
+  const target = e.target as HTMLElement | null;
+  if (target?.classList.contains("wiki-link")) {
+    emit("hover-node", null);
+  }
+}
+
+async function copyWikiLink(): Promise<void> {
+  try {
+    await navigator.clipboard.writeText(`[[${props.detail.id}]]`);
+    ElMessage.success(`Copied [[${props.detail.id}]]`);
+  } catch {
+    ElMessage.info(`[[${props.detail.id}]]`);
   }
 }
 
@@ -58,31 +126,151 @@ function handleEditorKeydown(e: KeyboardEvent): void {
 
 <template>
   <aside class="inspector">
-    <div class="inspector-header">
-      <div class="inspector-title-wrap">
-        <el-tag size="small" effect="plain">{{ detail.type }}</el-tag>
-        <h2>{{ detail.title }}</h2>
-        <div class="inspector-path">{{ detail.path }} ({{ detail.line_count }} lines)</div>
+    <!-- Obsidian-style top navigation & action bar -->
+    <div class="inspector-nav">
+      <div class="inspector-nav-left">
+        <button
+          type="button"
+          class="icon-btn compact"
+          :disabled="!canGoBack"
+          title="Navigate back"
+          @click="emit('back')"
+        >
+          <el-icon><ArrowLeft /></el-icon>
+        </button>
+        <button
+          type="button"
+          class="icon-btn compact"
+          :disabled="!canGoForward"
+          title="Navigate forward"
+          @click="emit('forward')"
+        >
+          <el-icon><ArrowRight /></el-icon>
+        </button>
+        <div class="inspector-breadcrumb" :title="detail.path">
+          <template v-for="(part, idx) in breadcrumbParts" :key="`${part}-${idx}`">
+            <span v-if="idx > 0" class="crumb-sep">/</span>
+            <span :class="{ 'crumb-leaf': idx === breadcrumbParts.length - 1 }">{{ part }}</span>
+          </template>
+        </div>
       </div>
-      <el-button :icon="Close" circle size="small" @click="emit('close')" />
+
+      <div class="inspector-nav-right">
+        <button
+          type="button"
+          class="icon-btn compact"
+          :class="{ 'is-active': isLocalRoot }"
+          title="Toggle Local Graph (L)"
+          @click="emit('toggle-local')"
+        >
+          <el-icon><Share /></el-icon>
+        </button>
+        <button
+          type="button"
+          class="icon-btn compact"
+          title="Copy [[wiki-link]]"
+          @click="copyWikiLink"
+        >
+          <el-icon><CopyDocument /></el-icon>
+        </button>
+        <button
+          type="button"
+          class="icon-btn compact"
+          title="Close inspector (Esc)"
+          @click="emit('close')"
+        >
+          <el-icon><Close /></el-icon>
+        </button>
+      </div>
     </div>
 
-    <div class="inspector-meta">
-      <el-tag v-if="detail.group" size="small" type="info">group: {{ detail.group }}</el-tag>
-      <el-tag v-if="detail.owner" size="small" type="info">owner: {{ detail.owner }}</el-tag>
-      <el-tag v-if="detail.updated_at" size="small" type="info">{{ detail.updated_at }}</el-tag>
-      <el-tag v-for="tag in detail.tags" :key="tag" size="small" type="success">#{{ tag }}</el-tag>
+    <div class="inspector-header">
+      <div class="inspector-title-wrap">
+        <div class="inspector-title-meta">
+          <span class="type-pill">
+            <span class="type-pill-dot" :style="{ background: colorForType(detail.type) }"></span>
+            <span>{{ detail.type }}</span>
+          </span>
+          <span class="inspector-lines">{{ detail.line_count }} lines</span>
+        </div>
+        <h2>{{ detail.title }}</h2>
+      </div>
+    </div>
+
+    <!-- Collapsible Obsidian Properties block -->
+    <div class="props-block">
+      <button type="button" class="props-toggle" @click="propsExpanded = !propsExpanded">
+        <el-icon><ArrowDown v-if="propsExpanded" /><ArrowRight v-else /></el-icon>
+        <span>Properties</span>
+      </button>
+      <div v-if="propsExpanded" class="props-grid">
+        <div v-if="detail.group" class="prop-row">
+          <span class="prop-key">group</span>
+          <span class="prop-val mono">{{ detail.group }}</span>
+        </div>
+        <div v-if="detail.owner" class="prop-row">
+          <span class="prop-key">owner</span>
+          <span class="prop-val">{{ detail.owner }}</span>
+        </div>
+        <div v-if="detail.updated_at" class="prop-row">
+          <span class="prop-key">updated</span>
+          <span class="prop-val mono">{{ detail.updated_at }}</span>
+        </div>
+        <div v-if="detail.tags.length" class="prop-row">
+          <span class="prop-key">tags</span>
+          <span class="prop-tags">
+            <span v-for="tag in detail.tags" :key="tag" class="meta-chip accent">#{{ tag }}</span>
+          </span>
+        </div>
+      </div>
     </div>
 
     <div class="inspector-actions">
-      <el-radio-group v-model="activeTab" size="small">
-        <el-radio-button value="preview">Preview</el-radio-button>
-        <el-radio-button value="edit">Edit</el-radio-button>
-      </el-radio-group>
+      <div class="seg-group">
+        <button
+          type="button"
+          class="seg-btn"
+          :class="{ active: activeTab === 'preview' }"
+          @click="activeTab = 'preview'"
+        >
+          Preview
+        </button>
+        <button
+          type="button"
+          class="seg-btn"
+          :class="{ active: activeTab === 'edit' }"
+          @click="activeTab = 'edit'"
+        >
+          Edit
+        </button>
+      </div>
 
       <div class="action-group">
-        <el-button size="small" :icon="Connection" @click="emit('impact', 1)">1-hop</el-button>
-        <el-button size="small" @click="emit('impact', 2)">2-hop</el-button>
+        <button
+          type="button"
+          class="ghost-btn compact"
+          title="Trace 1-hop downstream blast radius"
+          @click="emit('impact', 1)"
+        >
+          <el-icon><Connection /></el-icon>
+          <span>1-hop</span>
+        </button>
+        <button
+          type="button"
+          class="ghost-btn compact"
+          title="Trace 2-hop downstream blast radius"
+          @click="emit('impact', 2)"
+        >
+          2-hop
+        </button>
+        <button
+          v-if="hasImpact"
+          type="button"
+          class="ghost-btn compact danger"
+          @click="emit('clear-impact')"
+        >
+          Clear
+        </button>
       </div>
     </div>
 
@@ -91,6 +279,8 @@ function handleEditorKeydown(e: KeyboardEvent): void {
         v-if="activeTab === 'preview'"
         class="md-preview"
         @click="handlePreviewClick"
+        @mouseover="handlePreviewMouseOver"
+        @mouseout="handlePreviewMouseOut"
         v-html="renderedHtml"
       ></div>
       <div v-else class="editor-pane">
@@ -119,36 +309,77 @@ function handleEditorKeydown(e: KeyboardEvent): void {
       </div>
     </div>
 
+    <!-- Obsidian-style Linked Mentions & Outgoing Links with live canvas hover highlight -->
     <div class="inspector-links">
-      <div>
-        <strong>Outbound ({{ detail.outbound.length }})</strong>
-        <div class="chip-list">
-          <el-button
-            v-for="id in detail.outbound"
-            :key="`out-${id}`"
-            size="small"
-            plain
-            @click="emit('navigate', id)"
-          >
-            {{ id }}
-          </el-button>
-          <span v-if="!detail.outbound.length" class="muted-text">None</span>
-        </div>
+      <div class="links-tabs">
+        <button
+          type="button"
+          class="links-tab"
+          :class="{ active: linksTab === 'inbound' }"
+          @click="linksTab = 'inbound'"
+        >
+          Backlinks <span class="links-count">{{ detail.inbound.length }}</span>
+        </button>
+        <button
+          type="button"
+          class="links-tab"
+          :class="{ active: linksTab === 'outbound' }"
+          @click="linksTab = 'outbound'"
+        >
+          Outgoing <span class="links-count">{{ detail.outbound.length }}</span>
+        </button>
       </div>
-      <div style="margin-top: 8px">
-        <strong>Inbound ({{ detail.inbound.length }})</strong>
-        <div class="chip-list">
-          <el-button
+
+      <div class="links-list">
+        <template v-if="linksTab === 'inbound'">
+          <button
             v-for="id in detail.inbound"
             :key="`in-${id}`"
-            size="small"
-            plain
-            @click="emit('navigate', id)"
+            type="button"
+            class="link-row"
+            @mouseenter="emit('hover-node', id)"
+            @mouseleave="emit('hover-node', null)"
+            @click="
+              emit('hover-node', null);
+              emit('navigate', id);
+            "
           >
-            {{ id }}
-          </el-button>
-          <span v-if="!detail.inbound.length" class="muted-text">None</span>
-        </div>
+            <span class="link-row-left">
+              <span
+                class="legend-swatch"
+                :style="{ background: colorForType(nodeMeta(id).type) }"
+              ></span>
+              <span class="link-row-name">{{ nodeMeta(id).label }}</span>
+            </span>
+            <span class="link-row-id">{{ id }}</span>
+          </button>
+          <div v-if="!detail.inbound.length" class="links-empty">No linked mentions yet</div>
+        </template>
+
+        <template v-else>
+          <button
+            v-for="id in detail.outbound"
+            :key="`out-${id}`"
+            type="button"
+            class="link-row"
+            @mouseenter="emit('hover-node', id)"
+            @mouseleave="emit('hover-node', null)"
+            @click="
+              emit('hover-node', null);
+              emit('navigate', id);
+            "
+          >
+            <span class="link-row-left">
+              <span
+                class="legend-swatch"
+                :style="{ background: colorForType(nodeMeta(id).type) }"
+              ></span>
+              <span class="link-row-name">{{ nodeMeta(id).label }}</span>
+            </span>
+            <span class="link-row-id">{{ id }}</span>
+          </button>
+          <div v-if="!detail.outbound.length" class="links-empty">No outgoing links</div>
+        </template>
       </div>
     </div>
   </aside>

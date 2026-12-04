@@ -45,17 +45,22 @@ async function copySample(): Promise<void> {
 
 <template>
   <div class="page-container">
-    <div class="page-header">
-      <div>
-        <h2>OKF Graph JSON v0.1.0 Contract</h2>
-        <p class="muted-text">
-          Export directly from <code>okf-memory</code> (<code>okf graph . --format json</code>) and
-          import via the top bar, or connect a live backend via <code>VITE_API_BASE</code>.
-        </p>
+    <div class="page-inner">
+      <div class="page-header">
+        <div>
+          <h2>Graph JSON schema</h2>
+          <p class="muted-text">
+            Export with <code>okf graph . --format json</code> and import from the top bar, or
+            connect a live backend via <code>VITE_API_BASE</code>
+          </p>
+        </div>
+        <button type="button" class="ghost-btn accent" @click="copySample">
+          <el-icon><CopyDocument /></el-icon>
+          <span>Copy sample</span>
+        </button>
       </div>
-      <el-button type="primary" :icon="CopyDocument" @click="copySample">Copy Sample</el-button>
-    </div>
 
-    <pre class="schema-pre"><code>{{ sampleJson }}</code></pre>
+      <pre class="schema-pre"><code>{{ sampleJson }}</code></pre>
+    </div>
   </div>
 </template>

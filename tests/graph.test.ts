@@ -5,14 +5,26 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { computeLocalImpact, DEMO_GRAPH } from "@/data/demoBrain";
 import { useGraphStore } from "@/stores/graphStore";
 import type { GraphExport } from "@/types/graph";
-import { colorForType, endpointId, resolveLinkColor, resolveNodeColor } from "@/utils/graphHelpers";
+import {
+  colorForType,
+  createCollideForce,
+  endpointId,
+  resolveDisplayLabel,
+  resolveLinkColor,
+  resolveNodeColor,
+} from "@/utils/graphHelpers";
 
 describe("graph helpers and local impact analysis", () => {
-  it("computes deterministic colors and endpoint ids", () => {
-    expect(colorForType("index")).toBe("#5c8ec9");
+  it("computes deterministic colors, display labels, and endpoint ids", () => {
+    expect(colorForType("index")).toBe("#4176e6");
+    expect(colorForType("index", "light")).toBe("#2563eb");
+    expect(colorForType("metric", "light")).toBe("#334155");
     expect(colorForType("custom_kind")).toBe(colorForType("custom_kind"));
     expect(endpointId("a/b")).toBe("a/b");
     expect(endpointId(DEMO_GRAPH.nodes[0])).toBe("index");
+    const dbNode = DEMO_GRAPH.nodes.find((n) => n.id === "gotchas/db_pool")!;
+    expect(resolveDisplayLabel(dbNode, "filename")).toBe("db_pool");
+    expect(resolveDisplayLabel(dbNode, "title")).toBe(dbNode.label);
   });
 
   it("highlights target and hop nodes during blast radius mode", () => {
@@ -24,12 +36,12 @@ describe("graph helpers and local impact analysis", () => {
     const hop1Node = DEMO_GRAPH.nodes.find((n) => n.id === "runbooks/deploy")!;
     const unrelatedNode = DEMO_GRAPH.nodes.find((n) => n.id === "tables/session_events")!;
 
-    expect(resolveNodeColor(targetNode, null, "gotchas/db_pool", hops)).toBe("#d9534f");
-    expect(resolveNodeColor(hop1Node, null, "gotchas/db_pool", hops)).toBe("#e08e45");
-    expect(resolveNodeColor(unrelatedNode, null, "gotchas/db_pool", hops)).toBe("#2c3038");
+    expect(resolveNodeColor(targetNode, null, "gotchas/db_pool", hops)).toBe("#d96b6b");
+    expect(resolveNodeColor(hop1Node, null, "gotchas/db_pool", hops)).toBe("#4176e6");
+    expect(resolveNodeColor(unrelatedNode, null, "gotchas/db_pool", hops)).toBe("#252a36");
 
     const activeLink = DEMO_GRAPH.links.find((l) => endpointId(l.target) === "gotchas/db_pool")!;
-    expect(resolveLinkColor(activeLink, null, "gotchas/db_pool", hops)).toContain("224, 142, 69");
+    expect(resolveLinkColor(activeLink, null, "gotchas/db_pool", hops)).toContain("65, 118, 230");
   });
 
   it("traces N-hop downstream backlinks accurately", () => {
@@ -38,6 +50,32 @@ describe("graph helpers and local impact analysis", () => {
 
     const hop2 = computeLocalImpact(DEMO_GRAPH, "tables/session_events", 2);
     expect(hop2.impacted.map((i) => i.id)).toContain("runbooks/deploy");
+  });
+
+  it("handles 2,000-node O(N) 2D spatial collision tick in under 50ms", () => {
+    const nodes = Array.from({ length: 2000 }, (_, i) => ({
+      id: `n/${i}`,
+      label: `Node ${i}`,
+      type: "concept",
+      group: "n",
+      path: `n/${i}.md`,
+      owner: "team",
+      updated_at: "2026-12-04",
+      tags: [],
+      in_degree: 1,
+      out_degree: 1,
+      val: 2,
+      x: (i % 50) * 18,
+      y: Math.floor(i / 50) * 18,
+      vx: 0,
+      vy: 0,
+    }));
+    const collide = createCollideForce(26);
+    collide.initialize(nodes);
+    const t0 = performance.now();
+    collide(0.8);
+    const elapsed = performance.now() - t0;
+    expect(elapsed).toBeLessThan(50);
   });
 });
 
@@ -67,6 +105,15 @@ describe("Pinia graph store & sample datasets", () => {
     await store.runImpact(2);
     expect(store.impactTargetId).toBe("gotchas/db_pool");
     expect(store.impactItems.length).toBeGreaterThan(0);
+
+    // Local Graph ego-network isolation & display defaults
+    store.enterLocalGraph("gotchas/db_pool", 1);
+    expect(store.filteredGraph.nodes.length).toBeLessThan(DEMO_GRAPH.nodes.length);
+    expect(store.filteredGraph.nodes.some((n) => n.id === "gotchas/db_pool")).toBe(true);
+    store.exitLocalGraph();
+    expect(store.filteredGraph.nodes.length).toBe(DEMO_GRAPH.nodes.length);
+    expect(store.showGuides).toBe(true);
+    expect(store.showGrid).toBe(false);
   });
 
   it("validates bundled example Graph JSON v0.1.0 datasets", () => {

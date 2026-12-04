@@ -9,7 +9,6 @@ export default defineConfig({
     alias: {
       "@": fileURLToPath(new URL("./src", import.meta.url)),
     },
-    dedupe: ["three"],
   },
   server: {
     port: 5173,
@@ -29,7 +28,6 @@ export default defineConfig({
         manualChunks: {
           vue: ["vue", "vue-router", "pinia"],
           element: ["element-plus", "@element-plus/icons-vue"],
-          three: ["three", "3d-force-graph", "force-graph"],
         },
       },
     },
