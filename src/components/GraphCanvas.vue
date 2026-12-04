@@ -9,19 +9,27 @@ import {
   disposeThreeCaches,
   draw2DNodeLabel,
   endpointId,
+  resolveDisplayLabel,
   resolveLinkColor,
   resolveNodeColor,
+  type LabelMode,
 } from "@/utils/graphHelpers";
 
-const props = defineProps<{
-  nodes: GraphNode[];
-  links: GraphEdge[];
-  mode: "2d" | "3d";
-  theme: "dark" | "light";
-  selectedNodeId: string | null;
-  impactTargetId: string | null;
-  impactHopsMap: Map<string, number>;
-}>();
+const props = withDefaults(
+  defineProps<{
+    nodes: GraphNode[];
+    links: GraphEdge[];
+    mode: "2d" | "3d";
+    theme: "dark" | "light";
+    labelMode?: LabelMode;
+    selectedNodeId: string | null;
+    impactTargetId: string | null;
+    impactHopsMap: Map<string, number>;
+  }>(),
+  {
+    labelMode: "filename",
+  }
+);
 
 const emit = defineEmits<{
   (e: "select-node", nodeId: string): void;
@@ -96,7 +104,7 @@ function buildThreeNode(raw: unknown) {
   const isDimmed =
     (Boolean(props.impactTargetId) && !isHighlighted) ||
     (Boolean(hoverSet) && !hoverSet!.has(node.id));
-  return createThreeNodeObject(node, color, isHighlighted, isDimmed, props.theme);
+  return createThreeNodeObject(node, color, isHighlighted, isDimmed, props.theme, props.labelMode);
 }
 
 function syncThreeFog(): void {
@@ -243,7 +251,7 @@ function renderActiveGraph(): void {
           if (hoverSet && !isNeighbor) return;
           if (globalScale < 1.15 && !isHighlight && !isNeighbor && (node.val || 1) < 6) return;
 
-          const rawLabel = node.label || node.id;
+          const rawLabel = resolveDisplayLabel(node, props.labelMode);
           const maxChars = isHighlight ? 26 : 18;
           const displayLabel =
             rawLabel.length > maxChars ? `${rawLabel.slice(0, maxChars - 1)}…` : rawLabel;
@@ -357,7 +365,13 @@ watch(
 );
 
 watch(
-  () => [props.theme, props.selectedNodeId, props.impactTargetId, props.impactHopsMap],
+  () => [
+    props.theme,
+    props.labelMode,
+    props.selectedNodeId,
+    props.impactTargetId,
+    props.impactHopsMap,
+  ],
   () => refreshVisuals()
 );
 

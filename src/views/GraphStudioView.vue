@@ -90,6 +90,17 @@ onMounted(() => {
           </div>
         </div>
 
+        <div class="panel-section">
+          <div class="section-title">Display</div>
+          <div class="checkbox-col" style="gap: 8px">
+            <el-radio-group v-model="store.labelMode" size="small" style="width: 100%">
+              <el-radio-button value="filename" style="flex: 1">Filename</el-radio-button>
+              <el-radio-button value="title" style="flex: 1">Title</el-radio-button>
+            </el-radio-group>
+            <el-checkbox v-model="store.showHierarchy">Hierarchy Edges</el-checkbox>
+          </div>
+        </div>
+
         <div v-if="store.sourceMode === 'api'" class="panel-section">
           <div class="section-title">Visibility</div>
           <div class="checkbox-col">
@@ -178,6 +189,7 @@ onMounted(() => {
       :links="store.filteredGraph.links"
       :mode="store.viewMode"
       :theme="store.theme"
+      :label-mode="store.labelMode"
       :selected-node-id="store.selectedNodeId"
       :impact-target-id="store.impactTargetId"
       :impact-hops-map="store.impactHopsMap"

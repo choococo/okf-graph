@@ -19,13 +19,15 @@ import type {
   LintReport,
   NodeDetail,
 } from "@/types/graph";
-import { endpointId } from "@/utils/graphHelpers";
+import { endpointId, type LabelMode } from "@/utils/graphHelpers";
 
 export const useGraphStore = defineStore("okf-graph", () => {
   const rawGraph = ref<GraphExport | null>(null);
   const sourceMode = ref<DataSourceMode>("demo");
   const viewMode = ref<"2d" | "3d">("2d");
   const theme = ref<"dark" | "light">("dark");
+  const labelMode = ref<LabelMode>("filename");
+  const showHierarchy = ref(true);
 
   const includeSources = ref(false);
   const includeJournals = ref(false);
@@ -48,7 +50,10 @@ export const useGraphStore = defineStore("okf-graph", () => {
     const nodes = rawGraph.value.nodes.filter((n) => !hiddenTypes.value.has(n.type));
     const visibleIds = new Set(nodes.map((n) => n.id));
     const links = rawGraph.value.links.filter(
-      (l) => visibleIds.has(endpointId(l.source)) && visibleIds.has(endpointId(l.target))
+      (l) =>
+        (showHierarchy.value || l.relation !== "hierarchy") &&
+        visibleIds.has(endpointId(l.source)) &&
+        visibleIds.has(endpointId(l.target))
     );
     return { nodes, links };
   });
@@ -276,6 +281,8 @@ export const useGraphStore = defineStore("okf-graph", () => {
     sourceMode,
     viewMode,
     theme,
+    labelMode,
+    showHierarchy,
     includeSources,
     includeJournals,
     hiddenTypes,

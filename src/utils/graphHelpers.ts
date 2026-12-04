@@ -209,6 +209,26 @@ export function disposeThreeCaches(): void {
   LABEL_TEXTURE_CACHE.clear();
 }
 
+export type LabelMode = "filename" | "title";
+
+/**
+ * Resolve a restrained Obsidian-style short filename label or full frontmatter title.
+ * For `dir/index`, keep `dir/index` so multiple index files remain distinguishable.
+ */
+export function resolveDisplayLabel(node: GraphNode, mode: LabelMode = "filename"): string {
+  if (mode === "title") {
+    return node.label || node.id;
+  }
+  const cleanId = (node.id || node.path || "").replace(/\.md$/i, "").replace(/^\/+/, "");
+  if (!cleanId) return node.label || "";
+  const parts = cleanId.split("/");
+  const last = parts[parts.length - 1];
+  if (last === "index" && parts.length >= 2) {
+    return `${parts[parts.length - 2]}/index`;
+  }
+  return last || cleanId;
+}
+
 /**
  * Create a lightweight Three.js 3D node mesh reusing shared unit geometries & cached label textures.
  */
@@ -217,7 +237,8 @@ export function createThreeNodeObject(
   color: string,
   isHighlighted: boolean,
   isDimmed: boolean,
-  theme: "dark" | "light"
+  theme: "dark" | "light",
+  labelMode: LabelMode = "filename"
 ): THREE.Group {
   const group = new THREE.Group();
   const radius = Math.max(3.4, Math.sqrt(Math.max(1, node.val || 1)) * 2.5);
@@ -247,7 +268,7 @@ export function createThreeNodeObject(
   }
 
   if (!isDimmed) {
-    const rawLabel = node.label || node.id;
+    const rawLabel = resolveDisplayLabel(node, labelMode);
     const labelText = rawLabel.length > 22 ? `${rawLabel.slice(0, 21)}…` : rawLabel;
     const texture = getCachedLabelTexture(labelText, color, isHighlighted, theme);
     if (texture) {
