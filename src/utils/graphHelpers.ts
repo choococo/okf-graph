@@ -1,32 +1,33 @@
 import type { GraphEdge, GraphNode } from "@/types/graph";
 
 /**
- * Quiet graphite hierarchy + single cobalt accent (#4176e6) + toned crimson for gotchas.
+ * Editorial Cartographic Palette — distinct muted-archival domain hues
+ * (zero neon, zero purple slop) so every node type reads at a glance.
  */
 export const TYPE_COLORS: Record<string, string> = {
-  index: "#4176e6",
-  architecture: "#6a8ee0",
-  profile: "#6282c8",
-  metric: "#9e9ea6",
-  runbook: "#92929a",
-  table: "#85858b",
-  policy: "#7a7a82",
-  gotcha: "#d96b6b",
-  journal: "#6c6c73",
-  source: "#606067",
+  index: "#4c82f7",
+  architecture: "#7b9ce2",
+  profile: "#6e8fd4",
+  metric: "#42a898",
+  table: "#3b9286",
+  runbook: "#c49a5c",
+  policy: "#b38d58",
+  gotcha: "#d9655c",
+  journal: "#8a94a6",
+  source: "#778194",
 };
 
 export const LIGHT_TYPE_COLORS: Record<string, string> = {
   index: "#2563eb",
-  architecture: "#3b6fd8",
-  profile: "#3a63b8",
-  metric: "#334155",
-  runbook: "#475569",
-  table: "#3e5068",
-  policy: "#4b5d75",
-  gotcha: "#c94141",
-  journal: "#55657d",
-  source: "#5f6f86",
+  architecture: "#3b5fb8",
+  profile: "#3e5fa8",
+  metric: "#187a6b",
+  table: "#1f6c61",
+  runbook: "#966b2d",
+  policy: "#856230",
+  gotcha: "#c0433a",
+  journal: "#526074",
+  source: "#606f85",
 };
 
 export type LabelMode = "filename" | "title";
@@ -342,19 +343,19 @@ export function draw2DNodeLabel(
   ctx.textAlign = "center";
   ctx.textBaseline = "top";
 
-  // Subtle backdrop stroke for crisp legibility over hairline links without boxy pills
-  ctx.lineWidth = Math.max(2, 2.8 / Math.max(0.65, globalScale));
+  // Crisp backdrop halo so active links never slice through label glyphs
+  ctx.lineWidth = Math.max(3.4, 4.4 / Math.max(0.65, globalScale));
   ctx.lineJoin = "round";
-  ctx.strokeStyle = theme === "light" ? "rgba(232, 238, 245, 0.95)" : "rgba(20, 20, 21, 0.94)";
+  ctx.strokeStyle = theme === "light" ? "rgba(237, 242, 247, 0.98)" : "rgba(18, 21, 27, 0.98)";
   ctx.strokeText(label, x, labelY);
 
   ctx.fillStyle = isHighlight
     ? theme === "light"
-      ? "#0f172a"
-      : "#ededed"
+      ? "#161b24"
+      : "#ecebe6"
     : theme === "light"
-      ? "rgba(30, 41, 59, 0.9)"
-      : "rgba(161, 161, 166, 0.9)";
+      ? "rgba(22, 27, 36, 0.88)"
+      : "rgba(164, 173, 188, 0.9)";
   ctx.fillText(label, x, labelY);
   ctx.restore();
 }

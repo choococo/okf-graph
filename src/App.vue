@@ -2,7 +2,7 @@
 import { onBeforeUnmount, onMounted, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { ElMessage } from "element-plus";
-import { Moon, Search, Sunny, Upload } from "@element-plus/icons-vue";
+import { Expand, Fold, Moon, Search, Sunny, Upload } from "@element-plus/icons-vue";
 import CommandPalette from "@/components/CommandPalette.vue";
 import { useGraphStore } from "@/stores/graphStore";
 import type { GraphExport } from "@/types/graph";
@@ -46,6 +46,9 @@ function handleGlobalKeydown(e: KeyboardEvent): void {
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
     e.preventDefault();
     paletteOpen.value = !paletteOpen.value;
+  } else if ((e.metaKey || e.ctrlKey) && e.key === "\\") {
+    e.preventDefault();
+    store.showSidebar = !store.showSidebar;
   }
 }
 
@@ -63,40 +66,53 @@ onBeforeUnmount(() => {
 <template>
   <div class="studio-shell">
     <header class="topbar">
-      <div class="brand" @click="router.push('/')">
-        <svg class="brand-mark" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-          <line
-            x1="6"
-            y1="7"
-            x2="18"
-            y2="7"
-            stroke="currentColor"
-            stroke-width="1.6"
-            opacity="0.5"
-          />
-          <line
-            x1="6"
-            y1="7"
-            x2="12"
-            y2="17"
-            stroke="currentColor"
-            stroke-width="1.6"
-            opacity="0.5"
-          />
-          <line
-            x1="18"
-            y1="7"
-            x2="12"
-            y2="17"
-            stroke="currentColor"
-            stroke-width="1.6"
-            opacity="0.5"
-          />
-          <circle cx="6" cy="7" r="2.7" fill="currentColor" />
-          <circle cx="18" cy="7" r="2.7" fill="currentColor" opacity="0.75" />
-          <circle cx="12" cy="17" r="2.7" fill="currentColor" opacity="0.9" />
-        </svg>
-        <span class="brand-title">OKF Graph</span>
+      <div class="topbar-left">
+        <button
+          v-if="route.path === '/'"
+          type="button"
+          class="icon-btn compact"
+          :class="{ 'is-active': store.showSidebar }"
+          title="Toggle Vault Explorer (⌘\)"
+          @click="store.showSidebar = !store.showSidebar"
+        >
+          <el-icon><Fold v-if="store.showSidebar" /><Expand v-else /></el-icon>
+        </button>
+        <div class="brand" @click="router.push('/')">
+          <svg class="brand-mark" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <line
+              x1="6"
+              y1="7"
+              x2="18"
+              y2="7"
+              stroke="currentColor"
+              stroke-width="1.6"
+              opacity="0.5"
+            />
+            <line
+              x1="6"
+              y1="7"
+              x2="12"
+              y2="17"
+              stroke="currentColor"
+              stroke-width="1.6"
+              opacity="0.5"
+            />
+            <line
+              x1="18"
+              y1="7"
+              x2="12"
+              y2="17"
+              stroke="currentColor"
+              stroke-width="1.6"
+              opacity="0.5"
+            />
+            <circle cx="6" cy="7" r="2.6" fill="currentColor" />
+            <circle cx="18" cy="7" r="2.6" fill="currentColor" opacity="0.72" />
+            <circle cx="12" cy="17" r="2.6" fill="currentColor" opacity="0.9" />
+          </svg>
+          <span class="brand-title">OKF Graph</span>
+        </div>
+        <span class="topbar-sep"></span>
         <nav class="nav-pills">
           <button
             type="button"
@@ -163,6 +179,7 @@ onBeforeUnmount(() => {
     <CommandPalette
       :open="paletteOpen"
       :nodes="store.rawGraph?.nodes ?? []"
+      :theme="store.theme"
       @close="paletteOpen = false"
       @select="handlePaletteSelect"
     />

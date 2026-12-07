@@ -40,26 +40,40 @@ function locateNode(issue: LintIssue): void {
       </div>
 
       <div class="surface-card">
-        <el-empty v-if="!issues.length" description="No lint issues found" />
+        <div v-if="!issues.length" class="empty-state">No lint issues found</div>
 
-        <el-table v-else :data="issues" stripe style="width: 100%" @row-click="locateNode">
-          <el-table-column prop="severity" label="Severity" width="110">
-            <template #default="{ row }">
-              <span class="meta-chip" :class="row.severity === 'error' ? 'danger' : 'accent'">
-                {{ row.severity === "error" ? "Error" : "Warning" }}
-              </span>
-            </template>
-          </el-table-column>
-          <el-table-column prop="code" label="Code" width="190" />
-          <el-table-column prop="file" label="File" width="240" />
-          <el-table-column prop="line" label="Line" width="80" />
-          <el-table-column prop="message" label="Message" />
-          <el-table-column label="Action" width="110">
-            <template #default="{ row }">
-              <button type="button" class="chip-btn" @click.stop="locateNode(row)">Locate</button>
-            </template>
-          </el-table-column>
-        </el-table>
+        <table v-else class="okf-table">
+          <thead>
+            <tr>
+              <th style="width: 100px">Severity</th>
+              <th style="width: 180px">Code</th>
+              <th style="width: 220px">File</th>
+              <th style="width: 72px">Line</th>
+              <th>Message</th>
+              <th style="width: 96px; text-align: right">Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr
+              v-for="(row, idx) in issues"
+              :key="`${row.file}-${row.line}-${idx}`"
+              @click="locateNode(row)"
+            >
+              <td>
+                <span class="meta-chip" :class="row.severity === 'error' ? 'danger' : 'neutral'">
+                  {{ row.severity === "error" ? "Error" : "Warning" }}
+                </span>
+              </td>
+              <td class="mono-cell">{{ row.code }}</td>
+              <td class="mono-cell">{{ row.file }}</td>
+              <td class="mono-cell tabular">{{ row.line }}</td>
+              <td>{{ row.message }}</td>
+              <td style="text-align: right">
+                <button type="button" class="chip-btn" @click.stop="locateNode(row)">Locate</button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
       </div>
     </div>
   </div>

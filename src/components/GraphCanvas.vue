@@ -45,7 +45,7 @@ const props = withDefaults(
     textFade: 0.85,
     showArrows: false,
     showGrid: false,
-    showGuides: true,
+    showGuides: false,
     autoRotate: true,
     hasInspector: false,
     externalHoverNodeId: null,

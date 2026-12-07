@@ -38,7 +38,7 @@ export const useGraphStore = defineStore("okf-graph", () => {
   const showOrphans = ref(true);
   const showArrows = ref(false);
   const showGrid = ref(false);
-  const showGuides = ref(true);
+  const showGuides = ref(false);
   const nodeScale = ref(1.0);
   const linkThickness = ref(1.0);
   const textFade = ref(0.85);
@@ -47,6 +47,7 @@ export const useGraphStore = defineStore("okf-graph", () => {
   const repulsion = ref(420);
   const linkDistance = ref(108);
   const showSettings = ref(false);
+  const showSidebar = ref(true);
   const autoRotate = ref(true);
 
   // Obsidian product-grade navigation & local-graph state
@@ -66,6 +67,7 @@ export const useGraphStore = defineStore("okf-graph", () => {
   const saving = ref(false);
 
   const impactTargetId = ref<string | null>(null);
+  const impactHops = ref<number | null>(null);
   const impactHopsMap = ref<Map<string, number>>(new Map());
   const impactItems = ref<ImpactItem[]>([]);
   const impactSummary = ref("");
@@ -125,6 +127,15 @@ export const useGraphStore = defineStore("okf-graph", () => {
     return { nodes, links };
   });
 
+  const vaultTitle = computed(() => {
+    const raw = rawGraph.value?.root || "enterprise-brain";
+    const parts = raw
+      .replace(/^demo:\/\//, "")
+      .split("/")
+      .filter(Boolean);
+    return parts[parts.length - 1] || raw;
+  });
+
   const canGoBack = computed(() => navIndex.value > 0);
   const canGoForward = computed(
     () => navIndex.value >= 0 && navIndex.value < navHistory.value.length - 1
@@ -170,7 +181,7 @@ export const useGraphStore = defineStore("okf-graph", () => {
     showOrphans.value = true;
     showArrows.value = false;
     showGrid.value = false;
-    showGuides.value = true;
+    showGuides.value = false;
     nodeScale.value = 1.0;
     linkThickness.value = 1.0;
     textFade.value = 0.85;
@@ -196,6 +207,7 @@ export const useGraphStore = defineStore("okf-graph", () => {
 
   function clearImpact(): void {
     impactTargetId.value = null;
+    impactHops.value = null;
     impactHopsMap.value = new Map();
     impactItems.value = [];
     impactSummary.value = "";
@@ -405,6 +417,7 @@ export const useGraphStore = defineStore("okf-graph", () => {
         : computeLocalImpact(rawGraph.value, selectedNodeId.value, hops);
 
     impactTargetId.value = report.target;
+    impactHops.value = report.hops;
     impactHopsMap.value = new Map(report.impacted.map((i) => [i.id, i.hop]));
     impactItems.value = report.impacted;
     impactSummary.value = `"${report.target}" impacts ${report.impacted_count} downstream node(s) within ${report.hops}-hop.`;
@@ -431,6 +444,8 @@ export const useGraphStore = defineStore("okf-graph", () => {
     repulsion,
     linkDistance,
     showSettings,
+    showSidebar,
+    vaultTitle,
     autoRotate,
     localGraphRootId,
     localGraphDepth,
@@ -451,6 +466,7 @@ export const useGraphStore = defineStore("okf-graph", () => {
     activeDetail,
     saving,
     impactTargetId,
+    impactHops,
     impactHopsMap,
     impactItems,
     impactSummary,

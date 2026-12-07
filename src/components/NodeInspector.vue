@@ -18,7 +18,9 @@ import { colorForType, resolveDisplayLabel } from "@/utils/graphHelpers";
 const props = defineProps<{
   detail: NodeDetail;
   saving: boolean;
+  theme?: "dark" | "light";
   hasImpact?: boolean;
+  activeImpactHops?: number | null;
   isLocalRoot?: boolean;
   canGoBack?: boolean;
   canGoForward?: boolean;
@@ -62,7 +64,12 @@ const breadcrumbParts = computed(() => {
 });
 
 const renderedHtml = computed(() => {
-  const stripped = props.detail.content.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, "");
+  let stripped = props.detail.content.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, "").trimStart();
+  // Avoid repeating an H1 that already appears as the sheet header title
+  const h1Match = stripped.match(/^#\s+([^\r\n]+)\r?\n*/);
+  if (h1Match && h1Match[1].trim().toLowerCase() === props.detail.title.trim().toLowerCase()) {
+    stripped = stripped.slice(h1Match[0].length);
+  }
   const withLinks = stripped.replace(
     /\[\[([^\]|#]+)(?:#[^\]|]+)?(?:\|([^\]]+))?\]\]/g,
     (_m, target: string, alias?: string) => {
@@ -188,7 +195,10 @@ function handleEditorKeydown(e: KeyboardEvent): void {
       <div class="inspector-title-wrap">
         <div class="inspector-title-meta">
           <span class="type-pill">
-            <span class="type-pill-dot" :style="{ background: colorForType(detail.type) }"></span>
+            <span
+              class="type-pill-dot"
+              :style="{ background: colorForType(detail.type, props.theme ?? 'dark') }"
+            ></span>
             <span>{{ detail.type }}</span>
           </span>
           <span class="inspector-lines">{{ detail.line_count }} lines</span>
@@ -219,7 +229,7 @@ function handleEditorKeydown(e: KeyboardEvent): void {
         <div v-if="detail.tags.length" class="prop-row">
           <span class="prop-key">tags</span>
           <span class="prop-tags">
-            <span v-for="tag in detail.tags" :key="tag" class="meta-chip accent">#{{ tag }}</span>
+            <span v-for="tag in detail.tags" :key="tag" class="tag-token">#{{ tag }}</span>
           </span>
         </div>
       </div>
@@ -249,6 +259,7 @@ function handleEditorKeydown(e: KeyboardEvent): void {
         <button
           type="button"
           class="ghost-btn compact"
+          :class="{ active: hasImpact && activeImpactHops === 1 }"
           title="Trace 1-hop downstream blast radius"
           @click="emit('impact', 1)"
         >
@@ -258,6 +269,7 @@ function handleEditorKeydown(e: KeyboardEvent): void {
         <button
           type="button"
           class="ghost-btn compact"
+          :class="{ active: hasImpact && activeImpactHops === 2 }"
           title="Trace 2-hop downstream blast radius"
           @click="emit('impact', 2)"
         >
@@ -295,16 +307,15 @@ function handleEditorKeydown(e: KeyboardEvent): void {
           <span class="muted-text">
             {{ detail.readonly ? "Read-only mode" : "Press ⌘S / Ctrl+S to save" }}
           </span>
-          <el-button
-            type="primary"
-            size="small"
-            :icon="DocumentChecked"
-            :loading="saving"
-            :disabled="detail.readonly"
+          <button
+            type="button"
+            class="primary-btn compact"
+            :disabled="detail.readonly || saving"
             @click="emit('save', draft)"
           >
-            Save
-          </el-button>
+            <el-icon><DocumentChecked /></el-icon>
+            <span>{{ saving ? "Saving" : "Save" }}</span>
+          </button>
         </div>
       </div>
     </div>
@@ -347,7 +358,7 @@ function handleEditorKeydown(e: KeyboardEvent): void {
             <span class="link-row-left">
               <span
                 class="legend-swatch"
-                :style="{ background: colorForType(nodeMeta(id).type) }"
+                :style="{ background: colorForType(nodeMeta(id).type, props.theme ?? 'dark') }"
               ></span>
               <span class="link-row-name">{{ nodeMeta(id).label }}</span>
             </span>
@@ -372,7 +383,7 @@ function handleEditorKeydown(e: KeyboardEvent): void {
             <span class="link-row-left">
               <span
                 class="legend-swatch"
-                :style="{ background: colorForType(nodeMeta(id).type) }"
+                :style="{ background: colorForType(nodeMeta(id).type, props.theme ?? 'dark') }"
               ></span>
               <span class="link-row-name">{{ nodeMeta(id).label }}</span>
             </span>

@@ -82,7 +82,7 @@
       "path": "projects/okf_graph.md",
       "owner": "developer",
       "updated_at": "2026-12-03",
-      "tags": ["vue3", "threejs"],
+      "tags": ["vue3", "canvas"],
       "in_degree": 1,
       "out_degree": 2,
       "val": 5

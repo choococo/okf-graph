@@ -702,11 +702,8 @@ export class SpatialCanvas3D {
     }
     this.stageRadius = Math.max(125, Math.min(340, maxR * 1.04));
     const minDim = Math.max(320, Math.min(this.width || 800, this.height || 600));
-    const focal = minDim * 0.96;
-    const desiredDist = Math.max(
-      300,
-      Math.min(780, (maxR * focal) / (minDim * 0.34) + maxR * 0.55)
-    );
+    const focal = minDim * 1.02;
+    const desiredDist = Math.max(260, Math.min(720, (maxR * focal) / (minDim * 0.4) + maxR * 0.46));
     this.targetDistance = desiredDist;
     this.targetPanX = 0;
     this.targetPanY = 0;
@@ -741,7 +738,11 @@ export class SpatialCanvas3D {
   }
 
   private getFloorY(): number {
-    return Math.round(Math.max(108, this.stageRadius * 0.72));
+    let maxY = 100;
+    for (let i = 0; i < this.nodeCount; i++) {
+      if (this.posY[i] > maxY) maxY = this.posY[i];
+    }
+    return Math.round(maxY + 42);
   }
 
   private drawSpatialGuides(cx: number, cy: number, focal: number): void {
@@ -753,25 +754,23 @@ export class SpatialCanvas3D {
     const sinP = Math.sin(this.pitch);
 
     const floorY = this.getFloorY();
-    const eqR = this.stageRadius;
-    const baseOuterR = eqR * 0.8;
-    const baseInnerR = eqR * 0.45;
+    const baseOuterR = this.stageRadius * 0.78;
+    const baseInnerR = this.stageRadius * 0.42;
     const segs = 64;
     const dimMod = 1 - this.dimAmount * 0.55;
 
-    // 3 batched depth passes (back / front) -> 2 stroke calls instead of 192!
+    // Optional quiet floor rings strictly below the lowest node (never slicing through nodes)
     const ringSpecs = [
-      { r: eqR, yOffset: 0, alpha: isLight ? 0.14 : 0.14 },
-      { r: baseOuterR, yOffset: floorY, alpha: isLight ? 0.13 : 0.13 },
-      { r: baseInnerR, yOffset: floorY, alpha: isLight ? 0.08 : 0.09 },
+      { r: baseOuterR, yOffset: floorY },
+      { r: baseInnerR, yOffset: floorY },
     ];
 
     for (let depthPass = 0; depthPass < 2; depthPass++) {
-      const passAlpha = (depthPass === 0 ? 0.52 : 1.0) * dimMod;
+      const passAlpha = (depthPass === 0 ? 0.56 : 1.0) * dimMod;
       ctx.strokeStyle = isLight
-        ? `rgba(30, 58, 108, ${(0.15 * passAlpha).toFixed(3)})`
-        : `rgba(237, 237, 237, ${(0.11 * passAlpha).toFixed(3)})`;
-      ctx.lineWidth = depthPass === 0 ? 0.65 : 0.85;
+        ? `rgba(30, 58, 108, ${(0.18 * passAlpha).toFixed(3)})`
+        : `rgba(216, 224, 240, ${(0.16 * passAlpha).toFixed(3)})`;
+      ctx.lineWidth = depthPass === 0 ? 0.7 : 0.9;
       ctx.beginPath();
 
       for (let ri = 0; ri < ringSpecs.length; ri++) {
@@ -969,18 +968,18 @@ export class SpatialCanvas3D {
 
     const ctx = this.ctx;
     const isLight = this.config.theme === "light";
-    const bg = isLight ? "#e8eef5" : "#141415";
+    const bg = isLight ? "#edf2f7" : "#12151b";
 
     ctx.save();
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
 
-    // Pure matte graphite backdrop (no AI radial color blobs)
+    // Pure archival ink-slate backdrop
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, this.width, this.height);
     const cx = this.width * 0.5 + this.shiftX + this.panX;
-    const cy = this.height * 0.5 - 10 + this.panY;
+    const cy = this.height * 0.5 + this.panY;
 
-    const focal = Math.max(380, Math.min(this.width, this.height) * 0.98);
+    const focal = Math.max(380, Math.min(this.width, this.height) * 1.02);
 
     // 1. Optional subtle 3D horizon & polar base reference guides
     if (this.config.showGuides) {
@@ -1069,13 +1068,29 @@ export class SpatialCanvas3D {
     const accentRgb = isLight ? accent.rgbLight : accent.rgbDark;
 
     // 3. Draw passive edges in 3 batched depth buckets (thousands of edges in 3 draw calls!)
-    const dimMod = 1 - this.dimAmount * (isLight ? 0.78 : 0.85);
+    // Collect active spotlight edges first so dimming never skips active edge collection.
+    const dimMod = 1 - this.dimAmount * (isLight ? 0.66 : 0.68);
     const bucketAlphas = [
-      (isLight ? 0.16 : 0.09) * dimMod,
-      (isLight ? 0.27 : 0.18) * dimMod,
-      (isLight ? 0.4 : 0.28) * dimMod,
+      (isLight ? 0.2 : 0.15) * dimMod,
+      (isLight ? 0.32 : 0.26) * dimMod,
+      (isLight ? 0.46 : 0.4) * dimMod,
     ];
     let activeEdgeCount = 0;
+
+    for (let e = 0; e < this.edgeCount; e++) {
+      const s = this.edgeSrc[e];
+      const t = this.edgeDst[e];
+      if (!this.projValid[s] || !this.projValid[t]) continue;
+      const isActive = this.config.impactTargetId
+        ? this.nodes[s].id === this.config.impactTargetId ||
+          this.nodes[t].id === this.config.impactTargetId ||
+          this.config.impactHopsMap.has(this.nodes[s].id) ||
+          this.config.impactHopsMap.has(this.nodes[t].id)
+        : focusIdx >= 0 && (s === focusIdx || t === focusIdx);
+      if (isActive) {
+        this.activeEdgeBuf[activeEdgeCount++] = e;
+      }
+    }
 
     for (let b = 0; b < 3; b++) {
       const alpha = bucketAlphas[b];
@@ -1083,7 +1098,7 @@ export class SpatialCanvas3D {
       ctx.strokeStyle = isLight
         ? `rgba(30, 41, 59, ${alpha.toFixed(3)})`
         : `rgba(148, 163, 184, ${alpha.toFixed(3)})`;
-      ctx.lineWidth = (b === 2 ? 0.85 : 0.68) * this.config.linkThickness;
+      ctx.lineWidth = (b === 2 ? 0.9 : 0.72) * this.config.linkThickness;
       ctx.beginPath();
 
       for (let e = 0; e < this.edgeCount; e++) {
@@ -1098,10 +1113,7 @@ export class SpatialCanvas3D {
             this.config.impactHopsMap.has(this.nodes[t].id)
           : focusIdx >= 0 && (s === focusIdx || t === focusIdx);
 
-        if (isActive) {
-          if (b === 0) this.activeEdgeBuf[activeEdgeCount++] = e;
-          continue;
-        }
+        if (isActive) continue;
 
         const sx = this.projX[s];
         const sy = this.projY[s];
@@ -1268,17 +1280,17 @@ export class SpatialCanvas3D {
         (hasTypeSpotlight && !matchesType);
 
       const depthNorm = this.projDepth[i];
-      const depthAlpha = isLight ? 0.5 + depthNorm * 0.5 : 0.34 + depthNorm * 0.66;
+      const depthAlpha = isLight ? 0.52 + depthNorm * 0.48 : 0.38 + depthNorm * 0.62;
       const nodeAlpha = isPrimary
         ? 1
         : isNeighbor
-          ? Math.max(0.84, depthAlpha)
+          ? Math.max(0.86, depthAlpha)
           : isDimmed
-            ? depthAlpha * (1 - this.dimAmount * (isLight ? 0.78 : 0.86))
+            ? depthAlpha * (1 - this.dimAmount * (isLight ? 0.68 : 0.72))
             : depthAlpha;
 
       const r = isPrimary ? this.projR[i] * 1.2 : this.projR[i];
-      const isHub = (node.val || 1) >= 5;
+      const isHub = node.type === "index" || (node.val || 1) >= 6;
       const fillColor =
         isPrimary && !this.config.impactTargetId && !matchesType
           ? accentHex
@@ -1319,16 +1331,20 @@ export class SpatialCanvas3D {
         ctx.fill();
       }
 
-      // Precision 3D sphere dot + crisp micro-specular depth cue on foreground nodes
+      // Tactile 3D sphere dot with soft radial shading on foreground spheres (zero sticker dots)
       ctx.beginPath();
       ctx.arc(sx, sy, r, 0, Math.PI * 2);
       ctx.fillStyle = fillColor;
       ctx.fill();
 
-      if (r >= 3.2 && !isDimmed && (depthNorm > 0.35 || isPrimary || isNeighbor)) {
+      if (r >= 3.2 && !isDimmed && (depthNorm > 0.28 || isPrimary || isNeighbor)) {
+        const grad = ctx.createRadialGradient(sx - r * 0.32, sy - r * 0.32, r * 0.08, sx, sy, r);
+        grad.addColorStop(0, isLight ? "rgba(255, 255, 255, 0.36)" : "rgba(255, 255, 255, 0.24)");
+        grad.addColorStop(0.55, "rgba(255, 255, 255, 0)");
+        grad.addColorStop(1, isLight ? "rgba(15, 23, 42, 0.14)" : "rgba(0, 0, 0, 0.26)");
         ctx.beginPath();
-        ctx.arc(sx - r * 0.28, sy - r * 0.28, Math.max(0.85, r * 0.26), 0, Math.PI * 2);
-        ctx.fillStyle = isLight ? "rgba(255, 255, 255, 0.38)" : "rgba(255, 255, 255, 0.26)";
+        ctx.arc(sx, sy, r, 0, Math.PI * 2);
+        ctx.fillStyle = grad;
         ctx.fill();
       }
 
@@ -1350,9 +1366,16 @@ export class SpatialCanvas3D {
         ctx.stroke();
       } else if (isHub && !isDimmed) {
         ctx.beginPath();
-        ctx.arc(sx, sy, r + 2.1, 0, Math.PI * 2);
-        ctx.strokeStyle = isLight ? "rgba(23, 23, 23, 0.15)" : "rgba(237, 237, 237, 0.18)";
-        ctx.lineWidth = 0.75;
+        ctx.arc(sx, sy, r + 2.3, 0, Math.PI * 2);
+        ctx.strokeStyle =
+          node.type === "index"
+            ? isLight
+              ? "rgba(37, 99, 235, 0.34)"
+              : "rgba(76, 130, 247, 0.36)"
+            : isLight
+              ? "rgba(22, 27, 36, 0.16)"
+              : "rgba(236, 235, 230, 0.18)";
+        ctx.lineWidth = 0.8;
         ctx.stroke();
       }
     }
@@ -1361,7 +1384,7 @@ export class SpatialCanvas3D {
     ctx.textAlign = "center";
     ctx.textBaseline = "top";
     ctx.lineJoin = "round";
-    ctx.strokeStyle = isLight ? "rgba(232, 238, 245, 0.95)" : "rgba(20, 20, 21, 0.94)";
+    ctx.strokeStyle = isLight ? "rgba(237, 242, 247, 0.95)" : "rgba(18, 21, 27, 0.94)";
 
     let placedCount = 0;
     const maxLabels = 42;
@@ -1403,12 +1426,33 @@ export class SpatialCanvas3D {
         const label = rawLabel.length > maxChars ? `${rawLabel.slice(0, maxChars - 1)}…` : rawLabel;
         const fontSize = isPrimary ? 12 : isNeighbor ? 11 : 10.5;
         const r = isPrimary ? this.projR[i] * 1.24 : this.projR[i];
-        const ly = sy + r + 5;
+        let ly = sy + r + 5;
         const approxW = label.length * fontSize * 0.58;
         const x1 = sx - approxW * 0.5 - 6;
-        const y1 = ly - 2;
+        let y1 = ly - 2;
         const x2 = sx + approxW * 0.5 + 6;
-        const y2 = ly + fontSize + 3;
+        let y2 = ly + fontSize + 3;
+
+        const hitsOtherNode = (bx1: number, by1: number, bx2: number, by2: number): boolean => {
+          if (n > 220) return false;
+          for (let j = 0; j < n; j++) {
+            if (j === i || !this.projValid[j]) continue;
+            const ox = this.projX[j];
+            const oy = this.projY[j];
+            const or = this.projR[j] + 2;
+            if (ox + or > bx1 && ox - or < bx2 && oy + or > by1 && oy - or < by2) {
+              return true;
+            }
+          }
+          return false;
+        };
+
+        if (isNeighbor && hitsOtherNode(x1, y1, x2, y2)) {
+          // Flip neighbor label above its dot when another dot sits right below it
+          ly = sy - r - fontSize - 5;
+          y1 = ly - 2;
+          y2 = ly + fontSize + 3;
+        }
 
         if (!isPrimary) {
           let overlaps = false;
@@ -1424,17 +1468,8 @@ export class SpatialCanvas3D {
               break;
             }
           }
-          if (!overlaps && !isNeighbor && n <= 220) {
-            for (let j = 0; j < n; j++) {
-              if (j === i || !this.projValid[j]) continue;
-              const ox = this.projX[j];
-              const oy = this.projY[j];
-              const or = this.projR[j] + 2;
-              if (ox + or > x1 && ox - or < x2 && oy + or > y1 && oy - or < y2) {
-                overlaps = true;
-                break;
-              }
-            }
+          if (!overlaps && !isNeighbor && hitsOtherNode(x1, y1, x2, y2)) {
+            overlaps = true;
           }
           if (overlaps) continue;
         }
@@ -1456,15 +1491,15 @@ export class SpatialCanvas3D {
 
         ctx.globalAlpha = alpha;
         ctx.font = `${isPrimary ? "500 " : "400 "}${fontSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif`;
-        ctx.lineWidth = 2.6;
+        ctx.lineWidth = 3.8;
         ctx.strokeText(label, sx, ly);
         ctx.fillStyle = isPrimary
           ? isLight
-            ? "#0f172a"
-            : "#ededed"
+            ? "#161b24"
+            : "#ecebe6"
           : isLight
-            ? "rgba(30, 41, 59, 0.9)"
-            : "rgba(161, 161, 166, 0.88)";
+            ? "rgba(22, 27, 36, 0.88)"
+            : "rgba(164, 173, 188, 0.88)";
         ctx.fillText(label, sx, ly);
       }
     }

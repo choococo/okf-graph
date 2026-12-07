@@ -16,9 +16,9 @@ import {
 
 describe("graph helpers and local impact analysis", () => {
   it("computes deterministic colors, display labels, and endpoint ids", () => {
-    expect(colorForType("index")).toBe("#4176e6");
+    expect(colorForType("index")).toBe("#4c82f7");
     expect(colorForType("index", "light")).toBe("#2563eb");
-    expect(colorForType("metric", "light")).toBe("#334155");
+    expect(colorForType("metric", "light")).toBe("#187a6b");
     expect(colorForType("custom_kind")).toBe(colorForType("custom_kind"));
     expect(endpointId("a/b")).toBe("a/b");
     expect(endpointId(DEMO_GRAPH.nodes[0])).toBe("index");
@@ -112,7 +112,7 @@ describe("Pinia graph store & sample datasets", () => {
     expect(store.filteredGraph.nodes.some((n) => n.id === "gotchas/db_pool")).toBe(true);
     store.exitLocalGraph();
     expect(store.filteredGraph.nodes.length).toBe(DEMO_GRAPH.nodes.length);
-    expect(store.showGuides).toBe(true);
+    expect(store.showGuides).toBe(false);
     expect(store.showGrid).toBe(false);
   });
 

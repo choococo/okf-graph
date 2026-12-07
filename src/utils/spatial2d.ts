@@ -626,14 +626,14 @@ export class SpatialCanvas2D {
     const spanX = Math.max(80, maxX - minX);
     const spanY = Math.max(80, maxY - minY);
     const inspectorW = this.getInspectorWidth();
-    const padX = inspectorW > 0 ? 56 : 112;
-    const padY = 128; // generous vertical clearance for topbar & bottom dock
+    const padX = inspectorW > 0 ? 52 : 76;
+    const padY = 68;
     const availW = Math.max(180, this.width - inspectorW - padX * 2);
-    const availH = Math.max(200, this.height - padY * 2);
-    const fitZoom = Math.max(0.25, Math.min(1.25, Math.min(availW / spanX, availH / spanY)));
+    const availH = Math.max(180, this.height - padY * 2);
+    const fitZoom = Math.max(0.28, Math.min(1.42, Math.min(availW / spanX, availH / spanY)));
 
     this.targetCamX = (minX + maxX) * 0.5 + (inspectorW * 0.5) / fitZoom;
-    this.targetCamY = (minY + maxY) * 0.5 + 8 / fitZoom;
+    this.targetCamY = (minY + maxY) * 0.5;
     this.targetZoom = fitZoom;
     if (instant) {
       this.camX = this.targetCamX;
@@ -733,7 +733,7 @@ export class SpatialCanvas2D {
 
     const ctx = this.ctx;
     const isLight = this.config.theme === "light";
-    const bg = isLight ? "#e8eef5" : "#141415";
+    const bg = isLight ? "#edf2f7" : "#12151b";
     const accent = ACCENT_HEX[this.config.accentPreset] ?? ACCENT_HEX.blue;
     const accentHex = isLight ? accent.light : accent.dark;
     const accentRgb = isLight ? accent.rgbLight : accent.rgbDark;
@@ -777,18 +777,54 @@ export class SpatialCanvas2D {
       focusMask = this.focusMaskBuf;
     }
 
-    // 2. Batched passive edges (hierarchy + normal in 2 draw calls!)
-    const dimMod = 1 - this.dimAmount * 0.84;
+    // 2. Collect active spotlight edges first, then draw passive edges in 3 batched passes
+    const dimMod = 1 - this.dimAmount * 0.72;
     let activeEdgeCount = 0;
-    const baseLineW = (0.82 * this.config.linkThickness) / scaleNorm;
+    const baseLineW = (0.85 * this.config.linkThickness) / scaleNorm;
 
-    for (let relPass = 0; relPass < 2; relPass++) {
-      const alpha = (relPass === 0 ? (isLight ? 0.18 : 0.11) : isLight ? 0.34 : 0.23) * dimMod;
+    for (let e = 0; e < this.edgeCount; e++) {
+      const s = this.edgeSrc[e];
+      const t = this.edgeDst[e];
+      if (s >= visibleCount || t >= visibleCount) continue;
+      const isActive = this.config.impactTargetId
+        ? this.nodes[s].id === this.config.impactTargetId ||
+          this.nodes[t].id === this.config.impactTargetId ||
+          this.config.impactHopsMap.has(this.nodes[s].id) ||
+          this.config.impactHopsMap.has(this.nodes[t].id)
+        : focusIdx >= 0 && (s === focusIdx || t === focusIdx);
+      if (isActive) {
+        this.activeEdgeBuf[activeEdgeCount++] = e;
+      }
+    }
+
+    for (let relPass = 0; relPass < 3; relPass++) {
+      const alpha =
+        (relPass === 0
+          ? isLight
+            ? 0.2
+            : 0.14
+          : relPass === 2
+            ? isLight
+              ? 0.36
+              : 0.3
+            : isLight
+              ? 0.32
+              : 0.24) * dimMod;
       if (alpha < 0.015) continue;
-      ctx.strokeStyle = isLight
-        ? `rgba(30, 41, 59, ${alpha.toFixed(3)})`
-        : `rgba(148, 163, 184, ${alpha.toFixed(3)})`;
+      ctx.strokeStyle =
+        relPass === 2
+          ? isLight
+            ? `rgba(24, 122, 107, ${alpha.toFixed(3)})`
+            : `rgba(66, 168, 152, ${alpha.toFixed(3)})`
+          : isLight
+            ? `rgba(30, 41, 59, ${alpha.toFixed(3)})`
+            : `rgba(148, 163, 184, ${alpha.toFixed(3)})`;
       ctx.lineWidth = Math.max(0.45, baseLineW);
+      if (relPass === 0) {
+        ctx.setLineDash([3 / scaleNorm, 3 / scaleNorm]);
+      } else {
+        ctx.setLineDash([]);
+      }
       ctx.beginPath();
 
       for (let e = 0; e < this.edgeCount; e++) {
@@ -803,13 +839,10 @@ export class SpatialCanvas2D {
             this.config.impactHopsMap.has(this.nodes[t].id)
           : focusIdx >= 0 && (s === focusIdx || t === focusIdx);
 
-        if (isActive) {
-          if (relPass === 0) this.activeEdgeBuf[activeEdgeCount++] = e;
-          continue;
-        }
+        if (isActive) continue;
 
-        const isHier = this.edgeRel[e] === 1;
-        if ((relPass === 0) !== isHier) continue;
+        const relBucket = this.edgeRel[e] === 1 ? 0 : this.edgeRel[e] === 2 ? 2 : 1;
+        if (relPass !== relBucket) continue;
 
         const sx = this.posX[s];
         const sy = this.posY[s];
@@ -828,6 +861,7 @@ export class SpatialCanvas2D {
       }
       ctx.stroke();
     }
+    ctx.setLineDash([]);
 
     // Optional always-on passive directional arrows (frustum-culled, skips active edges)
     if (this.config.showArrows && this.edgeCount <= 800 && dimMod > 0.2) {
@@ -939,8 +973,8 @@ export class SpatialCanvas2D {
 
       const baseR = this.baseRadius[i] * this.config.nodeScale * dotZoomComp;
       const r = isPrimary ? baseR * 1.18 : baseR;
-      const nodeAlpha = isDimmed ? 1 - this.dimAmount * (isLight ? 0.78 : 0.85) : 1;
-      const isHub = (node.val || 1) >= 5;
+      const nodeAlpha = isDimmed ? 1 - this.dimAmount * (isLight ? 0.68 : 0.72) : 1;
+      const isHub = node.type === "index" || (node.val || 1) >= 6;
 
       // Preserve semantic type color when spotlighting a group (e.g. gotcha stays crimson)
       const fillColor =
@@ -1001,9 +1035,16 @@ export class SpatialCanvas2D {
         ctx.stroke();
       } else if (isHub && !isDimmed) {
         ctx.beginPath();
-        ctx.arc(nx, ny, r + 2.2 / scaleNorm, 0, Math.PI * 2);
-        ctx.strokeStyle = isLight ? "rgba(23, 23, 23, 0.16)" : "rgba(237, 237, 237, 0.18)";
-        ctx.lineWidth = Math.max(0.65, 0.85 / scaleNorm);
+        ctx.arc(nx, ny, r + 2.4 / scaleNorm, 0, Math.PI * 2);
+        ctx.strokeStyle =
+          node.type === "index"
+            ? isLight
+              ? "rgba(37, 99, 235, 0.34)"
+              : "rgba(76, 130, 247, 0.36)"
+            : isLight
+              ? "rgba(22, 27, 36, 0.16)"
+              : "rgba(236, 235, 230, 0.18)";
+        ctx.lineWidth = Math.max(0.7, 0.9 / scaleNorm);
         ctx.stroke();
       }
     }

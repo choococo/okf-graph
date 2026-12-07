@@ -7,6 +7,7 @@ import { colorForType, resolveDisplayLabel } from "@/utils/graphHelpers";
 const props = defineProps<{
   open: boolean;
   nodes: GraphNode[];
+  theme?: "dark" | "light";
 }>();
 
 const emit = defineEmits<{
@@ -123,7 +124,10 @@ function handleKeydown(e: KeyboardEvent): void {
               @click="choose(node)"
             >
               <span class="cmd-item-left">
-                <span class="cmd-dot" :style="{ background: colorForType(node.type) }"></span>
+                <span
+                  class="cmd-dot"
+                  :style="{ background: colorForType(node.type, props.theme ?? 'dark') }"
+                ></span>
                 <span class="cmd-title">{{ node.label }}</span>
                 <span class="cmd-path">{{ node.id }}</span>
               </span>
