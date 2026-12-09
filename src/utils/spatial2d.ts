@@ -754,7 +754,7 @@ export class SpatialCanvas2D {
     }
 
     const n = this.nodeCount;
-    const visibleCount = Math.max(1, Math.ceil(n * this.growthProgress));
+    const visibleCount = n === 0 ? 0 : Math.max(1, Math.ceil(n * this.growthProgress));
     const scaleNorm = Math.sqrt(Math.max(0.45, this.zoom));
 
     // Compute visible world bounds for frustum culling

@@ -4,8 +4,15 @@ import { useRoute, useRouter } from "vue-router";
 import { ElMessage } from "element-plus";
 import { Expand, Fold, Moon, Search, Sunny, Upload } from "@element-plus/icons-vue";
 import CommandPalette from "@/components/CommandPalette.vue";
+import { setRuntimeApiBase } from "@/services/api";
 import { useGraphStore } from "@/stores/graphStore";
 import type { GraphExport } from "@/types/graph";
+import {
+  emitEmbedEvent,
+  isValidEmbedCommand,
+  OKF_GRAPH_PROTOCOL_VERSION,
+  parseEmbedOptions,
+} from "@/utils/embedBridge";
 
 const store = useGraphStore();
 const route = useRoute();
@@ -16,7 +23,7 @@ const fileInputRef = ref<HTMLInputElement | null>(null);
 
 function handlePaletteSelect(nodeId: string): void {
   if (!nodeId) return;
-  void router.push({ path: "/", query: { node: nodeId } });
+  void router.push({ path: "/", query: { ...route.query, node: nodeId } });
 }
 
 function triggerImport(): void {
@@ -52,20 +59,90 @@ function handleGlobalKeydown(e: KeyboardEvent): void {
   }
 }
 
+async function handleEmbedMessage(event: MessageEvent): Promise<void> {
+  if (!isValidEmbedCommand(event.data)) return;
+  const cmd = event.data;
+  switch (cmd.type) {
+    case "okf-graph:load-graph":
+      store.importGraphJson(cmd.graph);
+      break;
+    case "okf-graph:select-node":
+      if (cmd.nodeId) {
+        await store.selectNode(cmd.nodeId);
+        void router.replace({ path: "/", query: { ...route.query, node: cmd.nodeId } });
+      } else {
+        store.clearSelection();
+      }
+      break;
+    case "okf-graph:set-theme":
+      store.applyTheme(cmd.theme);
+      break;
+    case "okf-graph:set-mode":
+      store.viewMode = cmd.mode;
+      break;
+    case "okf-graph:run-impact":
+      if (cmd.nodeId) {
+        await store.selectNode(cmd.nodeId);
+      }
+      await store.runImpact(cmd.hops ?? 2);
+      break;
+    case "okf-graph:set-sidebar":
+      store.showSidebar = cmd.open;
+      break;
+    case "okf-graph:set-api-base":
+      await store.connectApi(cmd.apiBase);
+      break;
+  }
+}
+
 onMounted(async () => {
   window.addEventListener("keydown", handleGlobalKeydown);
-  store.applyTheme(store.theme);
-  await store.initGraph();
+  window.addEventListener("message", handleEmbedMessage);
+
+  const opts = parseEmbedOptions(window.location.search, window.location.hash);
+  store.embedMode = opts.embed;
+  store.embedTargetOrigin = opts.targetOrigin;
+  if (opts.embed && opts.sidebar === undefined) {
+    store.showSidebar = false;
+  } else if (opts.sidebar !== undefined) {
+    store.showSidebar = opts.sidebar;
+  }
+  if (opts.mode) {
+    store.viewMode = opts.mode;
+  }
+  if (opts.apiBase) {
+    setRuntimeApiBase(opts.apiBase);
+  }
+
+  store.applyTheme(opts.theme ?? store.theme);
+  await store.initGraph(opts.preset ?? "enterprise");
+
+  if (opts.node) {
+    await store.selectNode(opts.node).catch(() => undefined);
+  }
+
+  emitEmbedEvent(
+    {
+      type: "okf-graph:ready",
+      version: OKF_GRAPH_PROTOCOL_VERSION,
+      embed: store.embedMode,
+      sourceMode: store.sourceMode,
+      nodeCount: store.rawGraph?.nodes.length ?? 0,
+      edgeCount: store.rawGraph?.links.length ?? 0,
+    },
+    store.embedTargetOrigin
+  );
 });
 
 onBeforeUnmount(() => {
   window.removeEventListener("keydown", handleGlobalKeydown);
+  window.removeEventListener("message", handleEmbedMessage);
 });
 </script>
 
 <template>
-  <div class="studio-shell">
-    <header class="topbar">
+  <div class="studio-shell" :class="{ 'is-embed': store.embedMode }">
+    <header v-if="!store.embedMode" class="topbar">
       <div class="topbar-left">
         <button
           v-if="route.path === '/'"

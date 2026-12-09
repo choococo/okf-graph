@@ -96,7 +96,7 @@ async function handleSelectNode(nodeId: string, opts?: { fromCanvas?: boolean })
   try {
     await store.selectNode(nodeId);
     if (route.query.node !== nodeId) {
-      void router.replace({ path: "/", query: { node: nodeId } });
+      void router.replace({ path: "/", query: { ...route.query, node: nodeId } });
     }
     canvasRef.value?.focusNode(nodeId, Boolean(opts?.fromCanvas));
   } catch (err) {
@@ -137,14 +137,16 @@ function selectPreset(preset: "enterprise" | "personal"): void {
 function handleClearSelection(): void {
   store.clearSelection();
   if (route.query.node) {
-    void router.replace({ path: "/" });
+    const rest = { ...route.query };
+    delete rest.node;
+    void router.replace({ path: "/", query: rest });
   }
 }
 
 async function handleBack(): Promise<void> {
   const id = await store.goBack();
   if (id) {
-    void router.replace({ path: "/", query: { node: id } });
+    void router.replace({ path: "/", query: { ...route.query, node: id } });
     canvasRef.value?.focusNode(id, false);
   }
 }
@@ -152,7 +154,7 @@ async function handleBack(): Promise<void> {
 async function handleForward(): Promise<void> {
   const id = await store.goForward();
   if (id) {
-    void router.replace({ path: "/", query: { node: id } });
+    void router.replace({ path: "/", query: { ...route.query, node: id } });
     canvasRef.value?.focusNode(id, false);
   }
 }
@@ -232,7 +234,7 @@ onBeforeUnmount(() => {
       <!-- Left collapsible Vault Explorer (Obsidian / IDE file tree) -->
       <aside v-if="store.showSidebar" class="vault-rail">
         <div class="vault-rail-header">
-          <div class="vault-switcher" v-if="store.sourceMode === 'demo'">
+          <div v-if="store.sourceMode === 'demo'" class="vault-switcher">
             <button
               type="button"
               class="vault-tab"

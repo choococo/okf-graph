@@ -1,9 +1,39 @@
 import type { GraphExport, ImpactReport, LintReport, NodeDetail } from "@/types/graph";
 
-const API_BASE = (import.meta.env.VITE_API_BASE as string | undefined)?.replace(/\/$/, "") ?? "";
+const ENV_API_BASE =
+  (import.meta.env.VITE_API_BASE as string | undefined)?.trim().replace(/\/$/, "") ?? "";
+
+let runtimeApiBase: string | null = null;
+
+export function sanitizeApiBase(raw: string | null | undefined): string {
+  const trimmed = (raw ?? "").trim().replace(/\/$/, "");
+  if (!trimmed) return "";
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+      return "";
+    }
+    return parsed.toString().replace(/\/$/, "");
+  } catch {
+    return "";
+  }
+}
+
+export function setRuntimeApiBase(url: string | null): string {
+  if (url === null) {
+    runtimeApiBase = null;
+    return getApiBase();
+  }
+  runtimeApiBase = sanitizeApiBase(url);
+  return runtimeApiBase;
+}
+
+export function getApiBase(): string {
+  return runtimeApiBase !== null ? runtimeApiBase : sanitizeApiBase(ENV_API_BASE);
+}
 
 function apiUrl(path: string): string {
-  return `${API_BASE}${path}`;
+  return `${getApiBase()}${path}`;
 }
 
 export async function fetchGraphApi(

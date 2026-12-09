@@ -5,6 +5,7 @@
 [![Vue 3](https://img.shields.io/badge/Vue-3.5-42b883.svg)](https://vuejs.org/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5-3178c6.svg)](https://www.typescriptlang.org/)
 [![Pure Canvas 2D & 3D](https://img.shields.io/badge/Canvas-零依赖%202D%20%26%203D-2563eb.svg)](#核心特性)
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-GitHub%20Pages-0ea5e9.svg)](https://choococo.github.io/okf-graph/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](./LICENSE)
 
 基于 **Vue 3 + TypeScript + Vite + Pinia + Vue Router（Hash 模式）+ Element Plus** 与 **零依赖纯 HTML5 Canvas 2D / 3D 引擎** 构建的纯前端 **OKF 知识图谱工作台**。
@@ -67,13 +68,40 @@ npm run dev
 - `examples/enterprise-brain.graph.json`：22 节点多领域企业知识图谱示例
 - `examples/personal-coding-memory.graph.json`：10 节点个人开发记忆图谱示例
 
-### 对接实时后端（可选）
+### 对接实时后端（`okf serve`）
 
-在 `.env.local` 中配置 `VITE_API_BASE`（或开发态 `VITE_API_PROXY`），对接任意实现以下接口的后端即可：
+先通过 [`okf-memory`](https://github.com/choococo/okf-memory) 启动本地纯标准库 API 服务：
+
+```bash
+okf serve /path/to/your-okf-repo --port 8765
+```
+
+随后通过任意一种方式直连：
+1. **运行时 URL 参数（甚至可直接从在线 GitHub Pages Demo 连接本机 `okf serve`）**：
+   `http://localhost:5173/?api=http://127.0.0.1:8765`
+2. **构建/开发环境变量**：在 `.env.local` 中配置 `VITE_API_BASE=http://127.0.0.1:8765`（或开发代理 `VITE_API_PROXY`）。
+
+后端接口契约：
 - `GET /api/graph`：返回 OKF Graph JSON v0.1.0
 - `GET /api/node?id=<id>` / `PUT /api/node`：读取与保存节点 Markdown
 - `GET /api/impact?id=<id>&hops=2`：N-hop 下游影响范围分析
 - `GET /api/lint`：全库 Lint 健康报告
+
+### 框架无关嵌入模式（`?embed=1` + `postMessage`）
+
+可通过标准 `iframe` 无缝嵌入任意宿主插件、IDE Webview 或企业控制面，彻底避免前端框架冲突：
+
+```html
+<iframe
+  id="okf-graph-frame"
+  src="https://choococo.github.io/okf-graph/?embed=1&theme=dark&mode=2d&api=http://127.0.0.1:8765"
+  style="width: 100%; height: 640px; border: 0;"
+></iframe>
+```
+
+- **支持的 URL 参数**：`embed=1`、`theme=dark|light`、`mode=2d|3d`、`sidebar=0|1`、`node=<id>`、`preset=enterprise|personal`、`api=<http(s)://...>`、`origin=<host-origin>`
+- **入站指令（宿主 → iframe）**：`okf-graph:load-graph`、`okf-graph:select-node`、`okf-graph:set-theme`、`okf-graph:set-mode`、`okf-graph:run-impact`、`okf-graph:set-sidebar`、`okf-graph:set-api-base`
+- **出站事件（iframe → 宿主）**：`okf-graph:ready`、`okf-graph:node-selected`、`okf-graph:impact-computed`、`okf-graph:theme-changed`、`okf-graph:graph-loaded`、`okf-graph:node-saved`
 
 ---
 
@@ -91,6 +119,7 @@ npm run build         # 类型检查 + 生产构建（输出到 dist/）
 
 - [Open Knowledge Format (OKF) 官方规范](https://github.com/open-knowledge-format/open-knowledge-format)
 - [okf-memory](https://github.com/choococo/okf-memory)
+- [okf-harness](https://github.com/choococo/okf-harness)
 - [okf-skill](https://github.com/choococo/okf-skill)
 
 ## 开源协议

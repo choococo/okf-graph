@@ -8,8 +8,11 @@ import {
   fetchImpactApi,
   fetchLintApi,
   fetchNodeApi,
+  getApiBase,
+  setRuntimeApiBase,
   updateNodeApi,
 } from "@/services/api";
+import { emitEmbedEvent } from "@/utils/embedBridge";
 import type {
   DataSourceMode,
   GraphEdge,
@@ -49,6 +52,8 @@ export const useGraphStore = defineStore("okf-graph", () => {
   const showSettings = ref(false);
   const showSidebar = ref(true);
   const autoRotate = ref(true);
+  const embedMode = ref(false);
+  const embedTargetOrigin = ref("*");
 
   // Obsidian product-grade navigation & local-graph state
   const localGraphRootId = ref<string | null>(null);
@@ -155,8 +160,13 @@ export const useGraphStore = defineStore("okf-graph", () => {
 
   function applyTheme(next: "dark" | "light"): void {
     theme.value = next;
-    document.documentElement.classList.toggle("dark", next === "dark");
-    document.documentElement.setAttribute("data-theme", next);
+    if (typeof document !== "undefined") {
+      document.documentElement.classList.toggle("dark", next === "dark");
+      document.documentElement.setAttribute("data-theme", next);
+    }
+    if (embedMode.value) {
+      emitEmbedEvent({ type: "okf-graph:theme-changed", theme: next }, embedTargetOrigin.value);
+    }
   }
 
   function toggleTheme(): void {
@@ -216,31 +226,46 @@ export const useGraphStore = defineStore("okf-graph", () => {
   function clearSelection(): void {
     selectedNodeId.value = null;
     activeDetail.value = null;
+    if (embedMode.value) {
+      emitEmbedEvent({ type: "okf-graph:node-selected", nodeId: null }, embedTargetOrigin.value);
+    }
   }
 
-  async function initGraph(): Promise<DataSourceMode> {
-    const apiBase = (import.meta.env.VITE_API_BASE as string | undefined)?.trim();
+  async function initGraph(
+    defaultPreset: "enterprise" | "personal" = "enterprise"
+  ): Promise<DataSourceMode> {
+    const apiBase = getApiBase();
     if (apiBase) {
       try {
         rawGraph.value = await fetchGraphApi(includeSources.value, includeJournals.value);
         sourceMode.value = "api";
         lintReport.value = await fetchLintApi().catch(() => null);
+        if (embedMode.value && rawGraph.value) {
+          emitEmbedEvent(
+            {
+              type: "okf-graph:graph-loaded",
+              sourceMode: "api",
+              nodeCount: rawGraph.value.nodes.length,
+              edgeCount: rawGraph.value.links.length,
+            },
+            embedTargetOrigin.value
+          );
+        }
         return "api";
       } catch {
         // Fall through to bundled demo dataset
       }
     }
-    rawGraph.value = structuredClone(enterpriseSample as unknown as GraphExport);
-    sourceMode.value = "demo";
-    lintReport.value = {
-      root: rawGraph.value.root,
-      files_checked: rawGraph.value.stats.node_count,
-      error_count: 0,
-      warning_count: 1,
-      errors: [],
-      warnings: DEMO_LINT.warnings,
-    };
+    loadPreset(defaultPreset);
     return "demo";
+  }
+
+  async function connectApi(apiBase: string): Promise<DataSourceMode> {
+    setRuntimeApiBase(apiBase);
+    clearSelection();
+    clearImpact();
+    exitLocalGraph();
+    return initGraph();
   }
 
   async function refreshFromApi(): Promise<void> {
@@ -304,6 +329,17 @@ export const useGraphStore = defineStore("okf-graph", () => {
     exitLocalGraph();
     navHistory.value = [];
     navIndex.value = -1;
+    if (embedMode.value) {
+      emitEmbedEvent(
+        {
+          type: "okf-graph:graph-loaded",
+          sourceMode: "imported",
+          nodeCount: parsed.nodes.length,
+          edgeCount: parsed.links.length,
+        },
+        embedTargetOrigin.value
+      );
+    }
   }
 
   async function selectNode(nodeId: string, recordHistory = true): Promise<void> {
@@ -320,6 +356,22 @@ export const useGraphStore = defineStore("okf-graph", () => {
     }
     if (sourceMode.value === "api") {
       activeDetail.value = await fetchNodeApi(nodeId);
+      if (embedMode.value && activeDetail.value) {
+        emitEmbedEvent(
+          {
+            type: "okf-graph:node-selected",
+            nodeId,
+            node: {
+              id: activeDetail.value.id,
+              label: activeDetail.value.title,
+              type: activeDetail.value.type,
+              path: activeDetail.value.path,
+              group: activeDetail.value.group,
+            },
+          },
+          embedTargetOrigin.value
+        );
+      }
       return;
     }
 
@@ -365,6 +417,22 @@ export const useGraphStore = defineStore("okf-graph", () => {
         .map((l) => endpointId(l.target)),
       readonly: sourceMode.value === "imported",
     };
+    if (embedMode.value) {
+      emitEmbedEvent(
+        {
+          type: "okf-graph:node-selected",
+          nodeId: node.id,
+          node: {
+            id: node.id,
+            label: node.label,
+            type: node.type,
+            path: node.path,
+            group: node.group,
+          },
+        },
+        embedTargetOrigin.value
+      );
+    }
   }
 
   async function saveActiveNode(content: string): Promise<{ errors: number; warnings: number }> {
@@ -387,6 +455,17 @@ export const useGraphStore = defineStore("okf-graph", () => {
       const id = activeDetail.value.id;
       await refreshFromApi();
       await selectNode(id);
+      if (embedMode.value) {
+        emitEmbedEvent(
+          {
+            type: "okf-graph:node-saved",
+            nodeId: id,
+            errors: result.lint_errors,
+            warnings: result.lint_warnings,
+          },
+          embedTargetOrigin.value
+        );
+      }
       return { errors: result.lint_errors, warnings: result.lint_warnings };
     } finally {
       saving.value = false;
@@ -421,6 +500,17 @@ export const useGraphStore = defineStore("okf-graph", () => {
     impactHopsMap.value = new Map(report.impacted.map((i) => [i.id, i.hop]));
     impactItems.value = report.impacted;
     impactSummary.value = `"${report.target}" impacts ${report.impacted_count} downstream node(s) within ${report.hops}-hop.`;
+    if (embedMode.value) {
+      emitEmbedEvent(
+        {
+          type: "okf-graph:impact-computed",
+          target: report.target,
+          hops: report.hops,
+          impactedCount: report.impacted_count,
+        },
+        embedTargetOrigin.value
+      );
+    }
   }
 
   return {
@@ -445,6 +535,8 @@ export const useGraphStore = defineStore("okf-graph", () => {
     linkDistance,
     showSettings,
     showSidebar,
+    embedMode,
+    embedTargetOrigin,
     vaultTitle,
     autoRotate,
     localGraphRootId,
@@ -481,6 +573,7 @@ export const useGraphStore = defineStore("okf-graph", () => {
     clearImpact,
     clearSelection,
     initGraph,
+    connectApi,
     refreshFromApi,
     loadPreset,
     loadDemo,

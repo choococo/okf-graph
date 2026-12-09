@@ -5,6 +5,7 @@
 [![Vue 3](https://img.shields.io/badge/Vue-3.5-42b883.svg)](https://vuejs.org/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5-3178c6.svg)](https://www.typescriptlang.org/)
 [![Pure Canvas 2D & 3D](https://img.shields.io/badge/Canvas-Zero--Dep%202D%20%26%203D-2563eb.svg)](#features)
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-GitHub%20Pages-0ea5e9.svg)](https://choococo.github.io/okf-graph/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](./LICENSE)
 
 Pure frontend **2D & 3D Knowledge Graph Studio** for **Open Knowledge Format (OKF)** built with **Vue 3 + TypeScript + Vite + Pinia + Vue Router (Hash) + Element Plus** and a **zero-dependency HTML5 Canvas 2D & 3D engine**.
@@ -67,13 +68,40 @@ You can also click **Import JSON** in the top bar and open the bundled sample da
 - `examples/enterprise-brain.graph.json` — 22-node multi-domain enterprise knowledge graph
 - `examples/personal-coding-memory.graph.json` — 10-node personal developer memory graph
 
-### Connecting a Live Backend (Optional)
+### Connecting a Live Backend (`okf serve`)
 
-Configure `VITE_API_BASE` in `.env.local` (or `VITE_API_PROXY` during dev) pointing to any service exposing:
+Start the pure-stdlib local server from [`okf-memory`](https://github.com/choococo/okf-memory):
+
+```bash
+okf serve /path/to/your-okf-repo --port 8765
+```
+
+Then connect `okf-graph` in either way:
+1. **Runtime URL param (works even from the hosted GitHub Pages Demo)**:
+   `http://localhost:5173/?api=http://127.0.0.1:8765`
+2. **Build/dev env var**: set `VITE_API_BASE=http://127.0.0.1:8765` in `.env.local` (or `VITE_API_PROXY` during dev).
+
+Required backend endpoints:
 - `GET /api/graph` — OKF Graph JSON v0.1.0
 - `GET /api/node?id=<id>` / `PUT /api/node` — Read & update Markdown node
 - `GET /api/impact?id=<id>&hops=2` — N-hop blast radius report
 - `GET /api/lint` — OKF lint report
+
+### Framework-Agnostic Embed Mode (`?embed=1` + `postMessage`)
+
+Embed `okf-graph` cleanly inside any host plugin, IDE webview, or enterprise Control Plane via iframe without framework conflicts:
+
+```html
+<iframe
+  id="okf-graph-frame"
+  src="https://choococo.github.io/okf-graph/?embed=1&theme=dark&mode=2d&api=http://127.0.0.1:8765"
+  style="width: 100%; height: 640px; border: 0;"
+></iframe>
+```
+
+- **Supported URL query parameters**: `embed=1`, `theme=dark|light`, `mode=2d|3d`, `sidebar=0|1`, `node=<id>`, `preset=enterprise|personal`, `api=<http(s)://...>`, `origin=<host-origin>`
+- **Inbound commands (Host → iframe)**: `okf-graph:load-graph`, `okf-graph:select-node`, `okf-graph:set-theme`, `okf-graph:set-mode`, `okf-graph:run-impact`, `okf-graph:set-sidebar`, `okf-graph:set-api-base`
+- **Outbound events (iframe → Host)**: `okf-graph:ready`, `okf-graph:node-selected`, `okf-graph:impact-computed`, `okf-graph:theme-changed`, `okf-graph:graph-loaded`, `okf-graph:node-saved`
 
 ---
 
@@ -91,6 +119,7 @@ npm run build         # Typecheck + production build to dist/
 
 - [Open Knowledge Format (OKF) Specification](https://github.com/open-knowledge-format/open-knowledge-format)
 - [okf-memory](https://github.com/choococo/okf-memory)
+- [okf-harness](https://github.com/choococo/okf-harness)
 - [okf-skill](https://github.com/choococo/okf-skill)
 
 ## License
