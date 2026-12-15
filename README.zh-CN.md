@@ -32,6 +32,10 @@
 
 ![OKF Graph Obsidian Prism 浅色模式](./docs/images/graph-light-prism.png)
 
+### 卡片导图视图（结构化记忆白板）
+
+![OKF Graph 卡片导图视图](./docs/images/graph-cards-mindmap.png)
+
 ---
 
 ## 核心特性
@@ -47,7 +51,8 @@
   - 点击右上角 **Import JSON** 直接离线导入 `okf graph . --format json` 导出的任意图谱；
   - 配置 `VITE_API_BASE`（或开发代理）即可无缝对接实时后端读写 `.md`。
 - **变更影响分析 & 体检视图**：支持 1-hop / 2-hop Blast Radius 高亮；独立 `#/lint` 页面展示所有告警并一键跳转聚焦节点。
-- **可嵌入复用**：通过 `src/index.ts` 导出 `GraphCanvas`、`NodeInspector` 与 `useGraphStore`，方便直接集成到其他 Vue Web 平台或插件中。
+- **卡片导图视图（`2D | 3D | Cards`）**：新增双侧平衡记忆白板（`MindmapCanvas`），支持工作区总览与单分组聚焦放射布局；卡片直显 `importance`（重要性）、`confidence`（置信度）、`evidence_count`（来源证据数）、`code_refs` 代码绑定数与摘要，悬停高亮 `[[双链]]` 跨组关联弧线，适合个人/团队本地大脑快速扫卡审阅。
+- **可嵌入复用**：通过 `src/index.ts` 导出 `GraphCanvas`、`MindmapCanvas`、`NodeInspector` 与 `useGraphStore`，方便直接集成到其他 Vue Web 平台或插件中。
 
 ---
 
@@ -99,7 +104,7 @@ okf serve /path/to/your-okf-repo --port 8765
 ></iframe>
 ```
 
-- **支持的 URL 参数**：`embed=1`、`theme=dark|light`、`mode=2d|3d`、`sidebar=0|1`、`node=<id>`、`preset=enterprise|personal`、`api=<http(s)://...>`、`origin=<host-origin>`
+- **支持的 URL 参数**：`embed=1`、`theme=dark|light`、`mode=2d|3d|cards`、`sidebar=0|1`、`node=<id>`、`preset=enterprise|personal`、`api=<http(s)://...>`、`origin=<host-origin>`
 - **入站指令（宿主 → iframe）**：`okf-graph:load-graph`、`okf-graph:select-node`、`okf-graph:set-theme`、`okf-graph:set-mode`、`okf-graph:run-impact`、`okf-graph:set-sidebar`、`okf-graph:set-api-base`
 - **出站事件（iframe → 宿主）**：`okf-graph:ready`、`okf-graph:node-selected`、`okf-graph:impact-computed`、`okf-graph:theme-changed`、`okf-graph:graph-loaded`、`okf-graph:node-saved`
 

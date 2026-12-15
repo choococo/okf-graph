@@ -13,6 +13,7 @@ import {
   VideoPlay,
 } from "@element-plus/icons-vue";
 import GraphCanvas from "@/components/GraphCanvas.vue";
+import MindmapCanvas from "@/components/MindmapCanvas.vue";
 import NodeInspector from "@/components/NodeInspector.vue";
 import { useGraphStore } from "@/stores/graphStore";
 import type { GraphNode } from "@/types/graph";
@@ -27,7 +28,10 @@ const store = useGraphStore();
 const route = useRoute();
 const router = useRouter();
 const canvasRef = ref<InstanceType<typeof GraphCanvas> | null>(null);
-const activePreset = ref<"enterprise" | "personal">("enterprise");
+const mindmapRef = ref<InstanceType<typeof MindmapCanvas> | null>(null);
+const activePreset = computed<"enterprise" | "personal">(() =>
+  store.rawGraph?.root?.includes("personal") ? "personal" : "enterprise"
+);
 const canvasHoverId = ref<string | null>(null);
 const explorerFilter = ref("");
 const collapsedGroups = ref<Set<string>>(new Set());
@@ -98,7 +102,11 @@ async function handleSelectNode(nodeId: string, opts?: { fromCanvas?: boolean })
     if (route.query.node !== nodeId) {
       void router.replace({ path: "/", query: { ...route.query, node: nodeId } });
     }
-    canvasRef.value?.focusNode(nodeId, Boolean(opts?.fromCanvas));
+    if (store.viewMode === "cards") {
+      mindmapRef.value?.focusNode(nodeId);
+    } else {
+      canvasRef.value?.focusNode(nodeId, Boolean(opts?.fromCanvas));
+    }
   } catch (err) {
     ElMessage.error(`Failed to load node: ${err instanceof Error ? err.message : String(err)}`);
   }
@@ -122,7 +130,11 @@ async function handleImpact(hops: number): Promise<void> {
 }
 
 function fitView(): void {
-  canvasRef.value?.zoomToFit();
+  if (store.viewMode === "cards") {
+    mindmapRef.value?.zoomToFit();
+  } else {
+    canvasRef.value?.zoomToFit();
+  }
 }
 
 function replayGraph(): void {
@@ -130,7 +142,6 @@ function replayGraph(): void {
 }
 
 function selectPreset(preset: "enterprise" | "personal"): void {
-  activePreset.value = preset;
   store.loadPreset(preset);
 }
 
@@ -147,7 +158,8 @@ async function handleBack(): Promise<void> {
   const id = await store.goBack();
   if (id) {
     void router.replace({ path: "/", query: { ...route.query, node: id } });
-    canvasRef.value?.focusNode(id, false);
+    if (store.viewMode === "cards") mindmapRef.value?.focusNode(id);
+    else canvasRef.value?.focusNode(id, false);
   }
 }
 
@@ -155,7 +167,8 @@ async function handleForward(): Promise<void> {
   const id = await store.goForward();
   if (id) {
     void router.replace({ path: "/", query: { ...route.query, node: id } });
-    canvasRef.value?.focusNode(id, false);
+    if (store.viewMode === "cards") mindmapRef.value?.focusNode(id);
+    else canvasRef.value?.focusNode(id, false);
   }
 }
 
@@ -196,10 +209,18 @@ function handleStudioKeydown(e: KeyboardEvent): void {
       store.autoRotate = !store.autoRotate;
     } else if (e.key === "+" || e.key === "=") {
       e.preventDefault();
-      canvasRef.value?.zoomBy(1.18);
+      if (store.viewMode === "cards") {
+        mindmapRef.value?.zoomBy(1.18);
+      } else {
+        canvasRef.value?.zoomBy(1.18);
+      }
     } else if (e.key === "-") {
       e.preventDefault();
-      canvasRef.value?.zoomBy(1 / 1.18);
+      if (store.viewMode === "cards") {
+        mindmapRef.value?.zoomBy(1 / 1.18);
+      } else {
+        canvasRef.value?.zoomBy(1 / 1.18);
+      }
     }
   }
 }
@@ -333,9 +354,27 @@ onBeforeUnmount(() => {
         </div>
       </aside>
 
-      <!-- Center pure Canvas 2D / 3D viewport -->
+      <!-- Center pure Canvas 2D / 3D viewport or Card Mindmap whiteboard -->
       <div class="stage-column">
+        <MindmapCanvas
+          v-if="store.viewMode === 'cards'"
+          ref="mindmapRef"
+          :nodes="store.filteredGraph.nodes"
+          :links="store.filteredGraph.links"
+          :root-title="store.vaultTitle"
+          :theme="store.theme"
+          :show-grid="true"
+          :selected-node-id="store.selectedNodeId"
+          :external-hover-node-id="store.externalHoverNodeId"
+          :highlighted-type="store.highlightedType"
+          :impact-target-id="store.impactTargetId"
+          :impact-hops-map="store.impactHopsMap"
+          @select-node="handleSelectNode"
+          @hover-node="(id) => (canvasHoverId = id)"
+          @clear-selection="handleClearSelection"
+        />
         <GraphCanvas
+          v-else
           ref="canvasRef"
           :nodes="store.filteredGraph.nodes"
           :links="store.filteredGraph.links"
@@ -807,6 +846,12 @@ onBeforeUnmount(() => {
             <span class="status-hover-meta tabular">{{ hoveredMeta.degree }} links</span>
           </span>
         </template>
+        <template v-else-if="store.viewMode === 'cards'">
+          <span class="status-divider status-hint-only"></span>
+          <span class="status-hint status-hint-only">
+            Drag to pan · Scroll to zoom · Click card to inspect · Double-click group to isolate
+          </span>
+        </template>
         <template v-else-if="store.viewMode === '3d'">
           <span class="status-divider status-hint-only"></span>
           <span class="status-hint status-hint-only">
@@ -833,36 +878,46 @@ onBeforeUnmount(() => {
           >
             3D
           </button>
-        </div>
-
-        <span class="dock-divider"></span>
-
-        <div class="seg-group compact">
           <button
             type="button"
             class="seg-btn compact"
-            :class="{ active: store.layoutMode === 'force' }"
-            @click="store.layoutMode = 'force'"
+            :class="{ active: store.viewMode === 'cards' }"
+            @click="store.viewMode = 'cards'"
           >
-            Force
-          </button>
-          <button
-            type="button"
-            class="seg-btn compact"
-            :class="{ active: store.layoutMode === 'radial' }"
-            @click="store.layoutMode = 'radial'"
-          >
-            Radial
-          </button>
-          <button
-            type="button"
-            class="seg-btn compact"
-            :class="{ active: store.layoutMode === 'tree' }"
-            @click="store.layoutMode = 'tree'"
-          >
-            Tree
+            Cards
           </button>
         </div>
+
+        <template v-if="store.viewMode !== 'cards'">
+          <span class="dock-divider"></span>
+
+          <div class="seg-group compact">
+            <button
+              type="button"
+              class="seg-btn compact"
+              :class="{ active: store.layoutMode === 'force' }"
+              @click="store.layoutMode = 'force'"
+            >
+              Force
+            </button>
+            <button
+              type="button"
+              class="seg-btn compact"
+              :class="{ active: store.layoutMode === 'radial' }"
+              @click="store.layoutMode = 'radial'"
+            >
+              Radial
+            </button>
+            <button
+              type="button"
+              class="seg-btn compact"
+              :class="{ active: store.layoutMode === 'tree' }"
+              @click="store.layoutMode = 'tree'"
+            >
+              Tree
+            </button>
+          </div>
+        </template>
 
         <template v-if="store.viewMode === '3d'">
           <span class="dock-divider"></span>
@@ -879,7 +934,13 @@ onBeforeUnmount(() => {
 
         <span class="dock-divider"></span>
 
-        <button type="button" class="status-btn" title="Replay layout" @click="replayGraph">
+        <button
+          v-if="store.viewMode !== 'cards'"
+          type="button"
+          class="status-btn"
+          title="Replay layout"
+          @click="replayGraph"
+        >
           <el-icon><VideoPlay /></el-icon>
         </button>
         <button type="button" class="status-btn" title="Fit graph to viewport (F)" @click="fitView">

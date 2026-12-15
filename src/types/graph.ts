@@ -1,3 +1,6 @@
+export type QualityLevel = "low" | "medium" | "high";
+export type ViewMode = "2d" | "3d" | "cards";
+
 export interface GraphNode {
   id: string;
   label: string;
@@ -10,6 +13,13 @@ export interface GraphNode {
   in_degree: number;
   out_degree: number;
   val: number;
+  importance?: QualityLevel | null;
+  confidence?: QualityLevel | null;
+  evidence_count?: number;
+  trust?: "verified" | "generated" | null;
+  status?: string | null;
+  code_refs?: string[];
+  summary?: string;
   x?: number;
   y?: number;
   z?: number;
@@ -50,6 +60,12 @@ export interface NodeDetail {
   owner: string;
   updated_at: string;
   tags: string[];
+  importance?: QualityLevel | null;
+  confidence?: QualityLevel | null;
+  evidence_count?: number;
+  trust?: "verified" | "generated" | null;
+  status?: string | null;
+  code_refs?: string[];
   content: string;
   line_count: number;
   inbound: string[];

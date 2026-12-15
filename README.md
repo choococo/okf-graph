@@ -32,6 +32,10 @@ Pure frontend **2D & 3D Knowledge Graph Studio** for **Open Knowledge Format (OK
 
 ![OKF Graph Obsidian Prism Light Mode](./docs/images/graph-light-prism.png)
 
+### Card Mindmap View (Structured Memory Canvas)
+
+![OKF Graph Card Mindmap View](./docs/images/graph-cards-mindmap.png)
+
 ---
 
 ## Features
@@ -47,7 +51,8 @@ Pure frontend **2D & 3D Knowledge Graph Studio** for **Open Knowledge Format (OK
   - Click **Import JSON** to open any `okf graph . --format json` export offline;
   - Set `VITE_API_BASE` (or Vite `/api` proxy) to connect a live OKF backend for real-time Markdown editing and lint checks.
 - **Blast Radius & Lint Diagnostics**: Highlight 1-hop / 2-hop downstream dependents directly on the graph; inspect all lint errors/warnings in `#/lint` with one-click locate.
-- **Embeddable Components**: Reusable `GraphCanvas`, `NodeInspector`, and `useGraphStore` exported from `src/index.ts`.
+- **Card Mindmap View (`2D | 3D | Cards`)**: Bilateral workspace whiteboard (`MindmapCanvas`) fanning out structured OKF memory cards from a central workspace/group hub, displaying `importance`, `confidence`, `evidence_count` (sources), `code_refs` bindings, and live `[[wiki-link]]` cross-link arcs on hover — ideal for quick visual scanning of personal/team memory vaults.
+- **Embeddable Components**: Reusable `GraphCanvas`, `MindmapCanvas`, `NodeInspector`, and `useGraphStore` exported from `src/index.ts`.
 
 ---
 
@@ -99,7 +104,7 @@ Embed `okf-graph` cleanly inside any host plugin, IDE webview, or enterprise Con
 ></iframe>
 ```
 
-- **Supported URL query parameters**: `embed=1`, `theme=dark|light`, `mode=2d|3d`, `sidebar=0|1`, `node=<id>`, `preset=enterprise|personal`, `api=<http(s)://...>`, `origin=<host-origin>`
+- **Supported URL query parameters**: `embed=1`, `theme=dark|light`, `mode=2d|3d|cards`, `sidebar=0|1`, `node=<id>`, `preset=enterprise|personal`, `api=<http(s)://...>`, `origin=<host-origin>`
 - **Inbound commands (Host → iframe)**: `okf-graph:load-graph`, `okf-graph:select-node`, `okf-graph:set-theme`, `okf-graph:set-mode`, `okf-graph:run-impact`, `okf-graph:set-sidebar`, `okf-graph:set-api-base`
 - **Outbound events (iframe → Host)**: `okf-graph:ready`, `okf-graph:node-selected`, `okf-graph:impact-computed`, `okf-graph:theme-changed`, `okf-graph:graph-loaded`, `okf-graph:node-saved`
 

@@ -1,12 +1,12 @@
 import { sanitizeApiBase } from "@/services/api";
-import type { DataSourceMode, GraphExport } from "@/types/graph";
+import type { DataSourceMode, GraphExport, ViewMode } from "@/types/graph";
 
 export const OKF_GRAPH_PROTOCOL_VERSION = "0.1.0";
 
 export interface EmbedOptions {
   embed: boolean;
   theme?: "dark" | "light";
-  mode?: "2d" | "3d";
+  mode?: ViewMode;
   sidebar?: boolean;
   node?: string;
   preset?: "enterprise" | "personal";
@@ -18,7 +18,7 @@ export type EmbedInboundMessage =
   | { type: "okf-graph:load-graph"; graph: GraphExport }
   | { type: "okf-graph:select-node"; nodeId: string | null }
   | { type: "okf-graph:set-theme"; theme: "dark" | "light" }
-  | { type: "okf-graph:set-mode"; mode: "2d" | "3d" }
+  | { type: "okf-graph:set-mode"; mode: ViewMode }
   | { type: "okf-graph:run-impact"; nodeId?: string; hops?: number }
   | { type: "okf-graph:set-sidebar"; open: boolean }
   | { type: "okf-graph:set-api-base"; apiBase: string };
@@ -78,7 +78,8 @@ export function parseEmbedOptions(search: string, hash = ""): EmbedOptions {
   const theme = themeRaw === "dark" || themeRaw === "light" ? themeRaw : undefined;
 
   const modeRaw = (params.get("mode") ?? "").toLowerCase();
-  const mode = modeRaw === "2d" || modeRaw === "3d" ? modeRaw : undefined;
+  const mode: ViewMode | undefined =
+    modeRaw === "2d" || modeRaw === "3d" || modeRaw === "cards" ? modeRaw : undefined;
 
   const sidebarRaw = params.get("sidebar");
   const sidebar =
@@ -116,7 +117,7 @@ export function isValidEmbedCommand(data: unknown): data is EmbedInboundMessage 
     case "okf-graph:set-theme":
       return record.theme === "dark" || record.theme === "light";
     case "okf-graph:set-mode":
-      return record.mode === "2d" || record.mode === "3d";
+      return record.mode === "2d" || record.mode === "3d" || record.mode === "cards";
     case "okf-graph:run-impact":
       return (
         (record.nodeId === undefined || typeof record.nodeId === "string") &&

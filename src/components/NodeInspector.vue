@@ -226,6 +226,38 @@ function handleEditorKeydown(e: KeyboardEvent): void {
           <span class="prop-key">updated</span>
           <span class="prop-val mono">{{ detail.updated_at }}</span>
         </div>
+        <div v-if="detail.importance" class="prop-row">
+          <span class="prop-key">importance</span>
+          <span class="prop-val">
+            <span class="mm-meta-pill" :class="`tone-${detail.importance}`">{{
+              detail.importance
+            }}</span>
+          </span>
+        </div>
+        <div v-if="detail.confidence" class="prop-row">
+          <span class="prop-key">confidence</span>
+          <span class="prop-val">
+            <span class="mm-meta-pill" :class="`tone-${detail.confidence}`">{{
+              detail.confidence
+            }}</span>
+          </span>
+        </div>
+        <div v-if="detail.evidence_count" class="prop-row">
+          <span class="prop-key">evidence</span>
+          <span class="prop-val mono">{{ detail.evidence_count }} source(s)</span>
+        </div>
+        <div v-if="detail.trust" class="prop-row">
+          <span class="prop-key">trust</span>
+          <span class="prop-val mono">{{ detail.trust }}</span>
+        </div>
+        <div v-if="detail.code_refs && detail.code_refs.length" class="prop-row">
+          <span class="prop-key">code_refs</span>
+          <span class="prop-tags">
+            <span v-for="refPath in detail.code_refs" :key="refPath" class="tag-token mono">{{
+              refPath
+            }}</span>
+          </span>
+        </div>
         <div v-if="detail.tags.length" class="prop-row">
           <span class="prop-key">tags</span>
           <span class="prop-tags">

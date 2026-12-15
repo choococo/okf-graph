@@ -26,10 +26,11 @@ describe("embed mode query parsing, URL validation, and postMessage bridge", () 
     expect(opts1.node).toBe("metrics/active_users");
     expect(opts1.apiBase).toBe("http://127.0.0.1:8765");
 
-    const opts2 = parseEmbedOptions("", "#/?embed=true&preset=personal&sidebar=0");
+    const opts2 = parseEmbedOptions("", "#/?embed=true&preset=personal&sidebar=0&mode=cards");
     expect(opts2.embed).toBe(true);
     expect(opts2.preset).toBe("personal");
     expect(opts2.sidebar).toBe(false);
+    expect(opts2.mode).toBe("cards");
   });
 
   it("rejects unsafe API URL schemes", () => {
@@ -45,6 +46,7 @@ describe("embed mode query parsing, URL validation, and postMessage bridge", () 
     expect(isValidEmbedCommand({ type: "okf-graph:select-node", nodeId: "index" })).toBe(true);
     expect(isValidEmbedCommand({ type: "okf-graph:set-theme", theme: "light" })).toBe(true);
     expect(isValidEmbedCommand({ type: "okf-graph:set-mode", mode: "3d" })).toBe(true);
+    expect(isValidEmbedCommand({ type: "okf-graph:set-mode", mode: "cards" })).toBe(true);
     expect(isValidEmbedCommand({ type: "okf-graph:load-graph", graph: DEMO_GRAPH })).toBe(true);
     expect(isValidEmbedCommand({ type: "okf-graph:set-theme", theme: "neon" })).toBe(false);
     expect(isValidEmbedCommand({ type: "unrelated:msg" })).toBe(false);

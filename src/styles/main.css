@@ -1996,3 +1996,412 @@ body,
 .hidden {
   display: none !important;
 }
+
+/* =========================================================================
+   Card Mindmap View (OKF structured memory canvas — dark & light archival)
+   ========================================================================= */
+
+.mindmap-stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  user-select: none;
+  cursor: grab;
+  background-color: var(--canvas-bg);
+  background-image: radial-gradient(rgba(148, 163, 184, 0.22) 1px, transparent 1px);
+  background-size: 22px 22px;
+}
+
+html:not(.dark) .mindmap-stage {
+  background-color: #f4f7fb;
+  background-image: radial-gradient(rgba(100, 116, 139, 0.24) 1px, transparent 1px);
+}
+
+.mindmap-stage.hide-grid {
+  background-image: none;
+}
+
+.mindmap-stage.is-dragging {
+  cursor: grabbing;
+}
+
+.mm-group-strip {
+  position: absolute;
+  top: 12px;
+  left: 14px;
+  z-index: 12;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  max-width: calc(100% - 28px);
+}
+
+.mm-scope-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  backdrop-filter: blur(8px);
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    border-color 140ms var(--ease),
+    background 140ms var(--ease),
+    color 140ms var(--ease);
+}
+
+.mm-scope-pill:hover {
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.mm-scope-pill.active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.mm-scope-count {
+  font-size: 11px;
+  opacity: 0.78;
+}
+
+.mm-world {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+  will-change: transform;
+}
+
+.mm-curves-svg {
+  position: absolute;
+  pointer-events: none;
+  overflow: visible;
+}
+
+.mm-curve {
+  fill: none;
+  stroke: rgba(120, 145, 185, 0.36);
+  stroke-width: 1.5;
+  transition:
+    stroke 160ms var(--ease),
+    stroke-width 160ms var(--ease),
+    opacity 160ms var(--ease);
+}
+
+html:not(.dark) .mm-curve {
+  stroke: rgba(74, 110, 178, 0.34);
+}
+
+.mm-curve.is-branch {
+  stroke-width: 1.8;
+}
+
+.mm-curve.is-active {
+  stroke: var(--accent);
+  stroke-width: 2.1;
+}
+
+.mm-curve.is-cross-link {
+  stroke: var(--accent);
+  stroke-width: 1.8;
+  stroke-dasharray: 5 4;
+  opacity: 0.86;
+}
+
+.mm-hub {
+  position: absolute;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 14px;
+  border-radius: 12px;
+  border: 1.8px solid var(--accent);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow:
+    0 6px 20px rgba(37, 99, 235, 0.14),
+    0 1px 2px rgba(0, 0, 0, 0.12);
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 600;
+  transition:
+    transform 150ms var(--ease),
+    box-shadow 150ms var(--ease);
+}
+
+.mm-hub:hover {
+  transform: translateY(-1px);
+  box-shadow:
+    0 10px 24px rgba(37, 99, 235, 0.2),
+    0 2px 4px rgba(0, 0, 0, 0.14);
+}
+
+.mm-hub-label {
+  flex: 1;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mm-hub-count {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.mm-folder-ico {
+  width: 17px;
+  height: 17px;
+  flex-shrink: 0;
+  color: var(--accent);
+}
+
+.mm-folder-ico.sm {
+  width: 14px;
+  height: 14px;
+}
+
+.mm-group-pill {
+  position: absolute;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.1);
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+  transition:
+    border-color 140ms var(--ease),
+    background 140ms var(--ease);
+}
+
+.mm-group-pill:hover {
+  border-color: var(--accent);
+}
+
+.mm-group-pill.is-collapsed {
+  opacity: 0.72;
+  border-style: dashed;
+}
+
+.mm-group-label {
+  flex: 1;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mm-group-count {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.mm-card {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 11px 13px 10px;
+  border-radius: 11px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow:
+    0 4px 14px rgba(0, 0, 0, 0.14),
+    0 1px 2px rgba(0, 0, 0, 0.08);
+  cursor: pointer;
+  transition:
+    border-color 140ms var(--ease),
+    box-shadow 140ms var(--ease),
+    opacity 160ms var(--ease),
+    transform 140ms var(--ease);
+}
+
+html:not(.dark) .mm-card {
+  background: #ffffff;
+  border-color: rgba(59, 108, 196, 0.24);
+  box-shadow:
+    0 6px 18px rgba(15, 23, 42, 0.06),
+    0 1px 2px rgba(15, 23, 42, 0.04);
+}
+
+.mm-card:hover {
+  border-color: var(--accent);
+  transform: translateY(-1px);
+  box-shadow:
+    0 10px 24px rgba(37, 99, 235, 0.14),
+    0 2px 6px rgba(0, 0, 0, 0.1);
+}
+
+.mm-card.is-selected {
+  border-color: var(--accent);
+  box-shadow:
+    0 0 0 2px var(--accent-soft),
+    0 10px 24px rgba(37, 99, 235, 0.18);
+}
+
+.mm-card.is-impact-target {
+  border-color: var(--danger);
+  box-shadow: 0 0 0 2px var(--danger-soft);
+}
+
+.mm-card.is-impact-hop {
+  border-color: var(--accent);
+}
+
+.mm-card.is-dimmed {
+  opacity: 0.26;
+}
+
+.mm-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.mm-card-kind {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.mm-kind-bar {
+  width: 10px;
+  height: 3px;
+  border-radius: 2px;
+  flex-shrink: 0;
+}
+
+.mm-card-type {
+  font-size: 11px;
+  color: var(--text-muted);
+  text-transform: lowercase;
+}
+
+.mm-card-title {
+  margin: 4px 0 3px;
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--text);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.mm-card-summary {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--text-secondary);
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  min-height: 31px;
+}
+
+.mm-card-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  margin-top: 6px;
+}
+
+.mm-meta-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 6px;
+  border-radius: 5px;
+  font-size: 10.5px;
+  font-weight: 500;
+  line-height: 1.4;
+  background: var(--surface-elevated);
+  color: var(--text-secondary);
+}
+
+.mm-mini-ico {
+  width: 11px;
+  height: 11px;
+  flex-shrink: 0;
+}
+
+.mm-meta-pill.tone-high {
+  background: rgba(19, 148, 114, 0.16);
+  color: #34d399;
+}
+
+html:not(.dark) .mm-meta-pill.tone-high {
+  background: rgba(19, 111, 99, 0.12);
+  color: #0f6b5e;
+}
+
+.mm-meta-pill.tone-medium {
+  background: rgba(76, 130, 247, 0.16);
+  color: #7aa7ff;
+}
+
+html:not(.dark) .mm-meta-pill.tone-medium {
+  background: rgba(37, 99, 235, 0.1);
+  color: #1d4ed8;
+}
+
+.mm-meta-pill.tone-low {
+  background: rgba(148, 163, 184, 0.15);
+  color: var(--text-secondary);
+}
+
+.mm-meta-pill.tone-code {
+  background: rgba(168, 85, 247, 0.14);
+  color: #c084fc;
+}
+
+html:not(.dark) .mm-meta-pill.tone-code {
+  background: rgba(124, 58, 237, 0.1);
+  color: #6d28d9;
+}
+
+.mm-card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 6px;
+  padding-top: 5px;
+  border-top: 1px solid var(--border);
+  font-size: 10.5px;
+  color: var(--text-muted);
+}
+
+.mm-empty {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-muted);
+  font-size: 13px;
+}

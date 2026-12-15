@@ -21,6 +21,7 @@ import type {
   ImpactItem,
   LintReport,
   NodeDetail,
+  ViewMode,
 } from "@/types/graph";
 import {
   endpointId,
@@ -32,7 +33,7 @@ import {
 export const useGraphStore = defineStore("okf-graph", () => {
   const rawGraph = ref<GraphExport | null>(null);
   const sourceMode = ref<DataSourceMode>("demo");
-  const viewMode = ref<"2d" | "3d">("2d");
+  const viewMode = ref<ViewMode>("2d");
   const theme = ref<"dark" | "light">("dark");
   const accentPreset = ref<AccentPreset>("blue");
   const labelMode = ref<LabelMode>("filename");
@@ -407,6 +408,12 @@ export const useGraphStore = defineStore("okf-graph", () => {
       owner: node.owner,
       updated_at: node.updated_at,
       tags: node.tags,
+      importance: node.importance ?? null,
+      confidence: node.confidence ?? null,
+      evidence_count: node.evidence_count ?? 0,
+      trust: node.trust ?? null,
+      status: node.status ?? null,
+      code_refs: node.code_refs ?? [],
       content,
       line_count: content.split("\n").length,
       inbound: (rawGraph.value?.links ?? [])
