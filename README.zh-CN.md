@@ -75,16 +75,16 @@ npm run dev
 
 ### 对接实时后端（`okf serve`）
 
-先通过 [`okf-memory`](https://github.com/choococo/okf-memory) 启动本地纯标准库 API 服务：
+**推荐方式（同源托管，零 CORS、无需 `?api=` 参数）**：构建一次 `okf-graph`（`npm run build`）后，直接由 [`okf-memory`](https://github.com/choococo/okf-memory) 在同一回环端口同时托管前端与 API：
 
 ```bash
-okf serve /path/to/your-okf-repo --port 8765
+okf serve /path/to/your-okf-repo --port 8765 --static-dir /path/to/okf-graph/dist
+# 浏览器直接访问：http://127.0.0.1:8765/?mode=cards
 ```
 
-随后通过任意一种方式直连：
-1. **运行时 URL 参数（甚至可直接从在线 GitHub Pages Demo 连接本机 `okf serve`）**：
-   `http://localhost:5173/?api=http://127.0.0.1:8765`
-2. **构建/开发环境变量**：在 `.env.local` 中配置 `VITE_API_BASE=http://127.0.0.1:8765`（或开发代理 `VITE_API_PROXY`）。
+`okf-graph` 启动时会自动探测同源 `/api/health` 并实时连库，避免暴露任何跨域接口。
+
+**本地前后端分离开发**：在 `okf serve` 显式指定 `--allow-origin http://127.0.0.1:5173`（默认已禁用通配 `CORS: *`），或在 `.env.local` 中配置 `VITE_API_PROXY`。运行时 `?api=` 仅允许本机回环（`127.0.0.1` / `localhost` / `[::1]`）或同源地址，且所有 Markdown 预览均经过 XSS 净化。
 
 后端接口契约：
 - `GET /api/graph`：返回 OKF Graph JSON v0.1.0

@@ -4,6 +4,7 @@ import { DEMO_GRAPH } from "@/data/demoBrain";
 import { getApiBase, sanitizeApiBase, setRuntimeApiBase } from "@/services/api";
 import { useGraphStore } from "@/stores/graphStore";
 import { emitEmbedEvent, isValidEmbedCommand, parseEmbedOptions } from "@/utils/embedBridge";
+import { escapeHtmlAttr, sanitizeHtml } from "@/utils/sanitizeHtml";
 
 describe("embed mode query parsing, URL validation, and postMessage bridge", () => {
   beforeEach(() => {
@@ -33,13 +34,33 @@ describe("embed mode query parsing, URL validation, and postMessage bridge", () 
     expect(opts2.mode).toBe("cards");
   });
 
-  it("rejects unsafe API URL schemes", () => {
+  it("rejects unsafe API URL schemes and untrusted external runtime origins", () => {
     expect(sanitizeApiBase("javascript:alert(1)")).toBe("");
+    expect(sanitizeApiBase("https://evil.example.com")).toBe("");
     expect(sanitizeApiBase("http://127.0.0.1:8765/")).toBe("http://127.0.0.1:8765");
+    expect(sanitizeApiBase("http://localhost:8765/")).toBe("http://localhost:8765");
     setRuntimeApiBase("http://127.0.0.1:8765/");
     expect(getApiBase()).toBe("http://127.0.0.1:8765");
+    setRuntimeApiBase("https://evil.example.com");
+    expect(getApiBase()).toBe("");
     setRuntimeApiBase("javascript:evil()");
     expect(getApiBase()).toBe("");
+  });
+
+  it("sanitizes dangerous HTML/XSS payloads while preserving safe Markdown and wiki-links", () => {
+    const dirty =
+      '<p>Hello <a class="wiki-link" data-node="projects/okf">okf</a></p>' +
+      "<script>alert(1)</script>" +
+      '<img src="x" onerror="alert(2)">' +
+      '<a href="javascript:alert(3)">bad</a>' +
+      '<svg onload="alert(4)"></svg>';
+    const clean = sanitizeHtml(dirty);
+    expect(clean).toContain('data-node="projects/okf"');
+    expect(clean).not.toContain("<script");
+    expect(clean).not.toContain("onerror");
+    expect(clean).not.toContain("javascript:");
+    expect(clean).not.toContain("<svg");
+    expect(escapeHtmlAttr('a" onclick="x')).toBe("a&quot; onclick=&quot;x");
   });
 
   it("validates inbound postMessage commands and emits outbound events", () => {

@@ -14,6 +14,7 @@ import {
 import { marked } from "marked";
 import type { GraphNode, NodeDetail } from "@/types/graph";
 import { colorForType, resolveDisplayLabel } from "@/utils/graphHelpers";
+import { escapeHtmlAttr, sanitizeHtml } from "@/utils/sanitizeHtml";
 
 const props = defineProps<{
   detail: NodeDetail;
@@ -73,12 +74,12 @@ const renderedHtml = computed(() => {
   const withLinks = stripped.replace(
     /\[\[([^\]|#]+)(?:#[^\]|]+)?(?:\|([^\]]+))?\]\]/g,
     (_m, target: string, alias?: string) => {
-      const clean = target.trim();
-      const label = alias || clean;
+      const clean = escapeHtmlAttr(target.trim());
+      const label = escapeHtmlAttr((alias || target).trim());
       return `<a class="wiki-link" data-node="${clean}">${label}</a>`;
     }
   );
-  return marked.parse(withLinks, { async: false }) as string;
+  return sanitizeHtml(marked.parse(withLinks, { async: false }) as string);
 });
 
 function nodeMeta(id: string): { label: string; type: string } {

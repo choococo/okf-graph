@@ -9,7 +9,9 @@ import {
   fetchLintApi,
   fetchNodeApi,
   getApiBase,
+  probeSameOriginApi,
   setRuntimeApiBase,
+  setSameOriginApiActive,
   updateNodeApi,
 } from "@/services/api";
 import { emitEmbedEvent } from "@/utils/embedBridge";
@@ -236,7 +238,11 @@ export const useGraphStore = defineStore("okf-graph", () => {
     defaultPreset: "enterprise" | "personal" = "enterprise"
   ): Promise<DataSourceMode> {
     const apiBase = getApiBase();
-    if (apiBase) {
+    const useSameOrigin = !apiBase && (await probeSameOriginApi());
+    if (useSameOrigin) {
+      setSameOriginApiActive(true);
+    }
+    if (apiBase || useSameOrigin) {
       try {
         rawGraph.value = await fetchGraphApi(includeSources.value, includeJournals.value);
         sourceMode.value = "api";
@@ -254,6 +260,7 @@ export const useGraphStore = defineStore("okf-graph", () => {
         }
         return "api";
       } catch {
+        setSameOriginApiActive(false);
         // Fall through to bundled demo dataset
       }
     }

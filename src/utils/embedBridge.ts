@@ -94,7 +94,7 @@ export function parseEmbedOptions(search: string, hash = ""): EmbedOptions {
 
   const node = params.get("node")?.trim() || undefined;
   const apiBase = sanitizeApiBase(params.get("api")) || undefined;
-  const targetOrigin = sanitizeApiBase(params.get("origin")) || "*";
+  const targetOrigin = sanitizeApiBase(params.get("origin"), { allowExternal: true }) || "*";
 
   return { embed, theme, mode, sidebar, node, preset, apiBase, targetOrigin };
 }

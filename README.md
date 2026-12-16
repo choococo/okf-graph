@@ -75,16 +75,16 @@ You can also click **Import JSON** in the top bar and open the bundled sample da
 
 ### Connecting a Live Backend (`okf serve`)
 
-Start the pure-stdlib local server from [`okf-memory`](https://github.com/choococo/okf-memory):
+**Recommended (Same-Origin, Zero CORS & No `?api=` Param):** build `okf-graph` once (`npm run build`) and let [`okf-memory`](https://github.com/choococo/okf-memory) serve both the UI and API on the same loopback origin:
 
 ```bash
-okf serve /path/to/your-okf-repo --port 8765
+okf serve /path/to/your-okf-repo --port 8765 --static-dir /path/to/okf-graph/dist
+# Then open directly: http://127.0.0.1:8765/?mode=cards
 ```
 
-Then connect `okf-graph` in either way:
-1. **Runtime URL param (works even from the hosted GitHub Pages Demo)**:
-   `http://localhost:5173/?api=http://127.0.0.1:8765`
-2. **Build/dev env var**: set `VITE_API_BASE=http://127.0.0.1:8765` in `.env.local` (or `VITE_API_PROXY` during dev).
+`okf-graph` automatically probes same-origin `/api/health` and connects live with zero cross-origin exposure.
+
+**Local Dev Mode (separate Vite port):** pass `--allow-origin http://127.0.0.1:5173` on `okf serve` (wildcard `CORS: *` is disabled by default) or configure Vite's `VITE_API_PROXY` in `.env.local`. Runtime `?api=` is strictly restricted to loopback (`127.0.0.1` / `localhost` / `[::1]`) or same-origin URLs, and all Markdown previews are HTML-sanitized against XSS.
 
 Required backend endpoints:
 - `GET /api/graph` — OKF Graph JSON v0.1.0
