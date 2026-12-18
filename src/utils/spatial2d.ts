@@ -94,6 +94,7 @@ export class SpatialCanvas2D {
   private edgeSrc = new Uint32Array(0);
   private edgeDst = new Uint32Array(0);
   private edgeRel = new Uint8Array(0); // 0=link, 1=hierarchy, 2=citation
+  private edgeSem = new Uint8Array(0); // 0=plain, 1=depends_on, 2=constrains, 3=conflicts_with, 4=supersedes, 5=evidenced_by
 
   // 2D Camera (world-to-screen: sx = (wx - camX) * zoom + width/2)
   private camX = 0;
@@ -262,6 +263,15 @@ export class SpatialCanvas2D {
     const validSrc: number[] = [];
     const validDst: number[] = [];
     const validRel: number[] = [];
+    const validSem: number[] = [];
+    const semCode = (sem?: string | null): number => {
+      if (sem === "depends_on") return 1;
+      if (sem === "constrains") return 2;
+      if (sem === "conflicts_with") return 3;
+      if (sem === "supersedes") return 4;
+      if (sem === "evidenced_by") return 5;
+      return 0;
+    };
     for (let i = 0; i < links.length; i++) {
       const edge = links[i];
       const s = this.nodeIndexMap.get(endpointId(edge.source));
@@ -270,6 +280,7 @@ export class SpatialCanvas2D {
       validSrc.push(s);
       validDst.push(t);
       validRel.push(edge.relation === "hierarchy" ? 1 : edge.relation === "citation" ? 2 : 0);
+      validSem.push(semCode(edge.semantic));
       this.adjacency[s].push(t);
       this.adjacency[t].push(s);
     }
@@ -277,6 +288,7 @@ export class SpatialCanvas2D {
     this.edgeSrc = Uint32Array.from(validSrc);
     this.edgeDst = Uint32Array.from(validDst);
     this.edgeRel = Uint8Array.from(validRel);
+    this.edgeSem = Uint8Array.from(validSem);
     this.activeEdgeBuf = new Uint32Array(this.edgeCount);
 
     this.computeLayoutTargets();
@@ -862,6 +874,47 @@ export class SpatialCanvas2D {
       ctx.stroke();
     }
     ctx.setLineDash([]);
+
+    // Passive typed OKF v0.4 semantic edges (drawn over plain links with crisp archival hues)
+    const semPalette: Record<
+      number,
+      { light: string; dark: string; dashed: boolean; width: number }
+    > = {
+      1: { light: "13, 148, 136", dark: "45, 212, 191", dashed: false, width: 1.3 }, // depends_on
+      2: { light: "180, 83, 9", dark: "245, 158, 11", dashed: false, width: 1.45 }, // constrains
+      3: { light: "220, 38, 38", dark: "248, 113, 113", dashed: true, width: 1.45 }, // conflicts_with
+      4: { light: "124, 58, 237", dark: "167, 139, 250", dashed: true, width: 1.2 }, // supersedes
+      5: { light: "5, 150, 105", dark: "52, 211, 153", dashed: false, width: 1.1 }, // evidenced_by
+    };
+    const semAlpha = (isLight ? 0.56 : 0.5) * dimMod;
+    if (semAlpha >= 0.02) {
+      for (let semId = 1; semId <= 5; semId++) {
+        const style = semPalette[semId];
+        ctx.strokeStyle = `rgba(${isLight ? style.light : style.dark}, ${semAlpha.toFixed(3)})`;
+        ctx.lineWidth = Math.max(0.75, (style.width * this.config.linkThickness) / scaleNorm);
+        ctx.setLineDash(style.dashed ? [5 / scaleNorm, 3.5 / scaleNorm] : []);
+        ctx.beginPath();
+        let drew = false;
+        for (let e = 0; e < this.edgeCount; e++) {
+          if (this.edgeSem[e] !== semId) continue;
+          const s = this.edgeSrc[e];
+          const t = this.edgeDst[e];
+          if (s >= visibleCount || t >= visibleCount) continue;
+          const isActive = this.config.impactTargetId
+            ? this.nodes[s].id === this.config.impactTargetId ||
+              this.nodes[t].id === this.config.impactTargetId ||
+              this.config.impactHopsMap.has(this.nodes[s].id) ||
+              this.config.impactHopsMap.has(this.nodes[t].id)
+            : focusIdx >= 0 && (s === focusIdx || t === focusIdx);
+          if (isActive) continue;
+          ctx.moveTo(this.posX[s], this.posY[s]);
+          ctx.lineTo(this.posX[t], this.posY[t]);
+          drew = true;
+        }
+        if (drew) ctx.stroke();
+      }
+      ctx.setLineDash([]);
+    }
 
     // Optional always-on passive directional arrows (frustum-culled, skips active edges)
     if (this.config.showArrows && this.edgeCount <= 800 && dimMod > 0.2) {

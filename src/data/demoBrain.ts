@@ -699,20 +699,42 @@ export const DEMO_LINT: LintReport = {
 /**
  * Pure client-side N-hop backlink impact computation for Demo / Imported JSON modes.
  */
+const STRONG_SEMANTICS = new Set(["depends_on", "constrains", "supersedes", "conflicts_with"]);
+
 export function computeLocalImpact(
   graph: GraphExport,
   targetId: string,
-  maxHops: number
+  maxHops: number,
+  strongOnly = false
 ): ImpactReport {
   const nodeMap = new Map(graph.nodes.map((n) => [n.id, n]));
-  const reverseAdj = new Map<string, Array<{ source: string; relation: "link" | "citation" }>>();
+  const reverseAdj = new Map<
+    string,
+    Array<{
+      source: string;
+      relation: "link" | "citation";
+      semantic?: string | null;
+      when?: string | null;
+      why?: string | null;
+    }>
+  >();
 
   for (const edge of graph.links) {
+    if (edge.relation === "hierarchy") continue;
+    if (strongOnly && (!edge.semantic || !STRONG_SEMANTICS.has(edge.semantic))) {
+      continue;
+    }
     const src = endpointId(edge.source);
     const dst = endpointId(edge.target);
     const rel: "link" | "citation" = edge.relation === "citation" ? "citation" : "link";
     const list = reverseAdj.get(dst) ?? [];
-    list.push({ source: src, relation: rel });
+    list.push({
+      source: src,
+      relation: rel,
+      semantic: edge.semantic ?? null,
+      when: edge.when ?? null,
+      why: edge.why ?? null,
+    });
     reverseAdj.set(dst, list);
   }
 
@@ -732,6 +754,9 @@ export function computeLocalImpact(
         id: edge.source,
         hop: nextHop,
         relation: edge.relation,
+        semantic: edge.semantic ?? null,
+        when: edge.when ?? null,
+        why: edge.why ?? null,
         path: meta?.path ?? `${edge.source}.md`,
         owner: meta?.owner ?? "",
         label: meta?.label ?? edge.source,

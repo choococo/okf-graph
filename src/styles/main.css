@@ -2385,6 +2385,109 @@ html:not(.dark) .mm-meta-pill.tone-code {
   color: #6d28d9;
 }
 
+.mm-meta-pill.tone-conflict {
+  background: rgba(220, 38, 38, 0.18);
+  color: #fca5a5;
+}
+
+html:not(.dark) .mm-meta-pill.tone-conflict {
+  background: rgba(220, 38, 38, 0.12);
+  color: #b91c1c;
+}
+
+.link-row.has-meta {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+}
+
+.link-row-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+}
+
+.link-row-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  padding-left: 14px;
+  font-size: 11px;
+  color: var(--text-muted);
+  line-height: 1.35;
+}
+
+.link-meta-chip strong {
+  color: var(--text-secondary);
+  font-weight: 600;
+}
+
+.sem-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 5px;
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  line-height: 1.5;
+  flex-shrink: 0;
+  background: rgba(148, 163, 184, 0.18);
+  color: var(--text-secondary);
+}
+
+.sem-badge.sem-depends_on {
+  background: rgba(13, 148, 136, 0.18);
+  color: #2dd4bf;
+}
+
+html:not(.dark) .sem-badge.sem-depends_on {
+  background: rgba(13, 148, 136, 0.12);
+  color: #0f766e;
+}
+
+.sem-badge.sem-constrains {
+  background: rgba(217, 119, 6, 0.2);
+  color: #fbbf24;
+}
+
+html:not(.dark) .sem-badge.sem-constrains {
+  background: rgba(217, 119, 6, 0.12);
+  color: #b45309;
+}
+
+.sem-badge.sem-conflicts_with {
+  background: rgba(220, 38, 38, 0.2);
+  color: #f87171;
+}
+
+html:not(.dark) .sem-badge.sem-conflicts_with {
+  background: rgba(220, 38, 38, 0.12);
+  color: #b91c1c;
+}
+
+.sem-badge.sem-supersedes {
+  background: rgba(124, 58, 237, 0.2);
+  color: #c4b5fd;
+}
+
+html:not(.dark) .sem-badge.sem-supersedes {
+  background: rgba(124, 58, 237, 0.12);
+  color: #6d28d9;
+}
+
+.sem-badge.sem-evidenced_by {
+  background: rgba(5, 150, 105, 0.18);
+  color: #34d399;
+}
+
+html:not(.dark) .sem-badge.sem-evidenced_by {
+  background: rgba(5, 150, 105, 0.12);
+  color: #047857;
+}
+
 .mm-card-foot {
   display: flex;
   align-items: center;

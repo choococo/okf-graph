@@ -12,7 +12,7 @@ import {
   Share,
 } from "@element-plus/icons-vue";
 import { marked } from "marked";
-import type { GraphNode, NodeDetail } from "@/types/graph";
+import type { EdgeSummary, GraphNode, NodeDetail } from "@/types/graph";
 import { colorForType, resolveDisplayLabel } from "@/utils/graphHelpers";
 import { escapeHtmlAttr, sanitizeHtml } from "@/utils/sanitizeHtml";
 
@@ -22,6 +22,7 @@ const props = defineProps<{
   theme?: "dark" | "light";
   hasImpact?: boolean;
   activeImpactHops?: number | null;
+  impactStrongOnly?: boolean;
   isLocalRoot?: boolean;
   canGoBack?: boolean;
   canGoForward?: boolean;
@@ -34,6 +35,7 @@ const emit = defineEmits<{
   (e: "hover-node", nodeId: string | null): void;
   (e: "save", content: string): void;
   (e: "impact", hops: number): void;
+  (e: "toggle-impact-strong"): void;
   (e: "clear-impact"): void;
   (e: "toggle-local"): void;
   (e: "back"): void;
@@ -58,6 +60,20 @@ watch(
 );
 
 const nodeMap = computed(() => new Map((props.allNodes ?? []).map((n) => [n.id, n])));
+
+const inboundEntries = computed<EdgeSummary[]>(() => {
+  if (props.detail.inbound_edges && props.detail.inbound_edges.length) {
+    return props.detail.inbound_edges;
+  }
+  return props.detail.inbound.map((id) => ({ id, relation: "link" }));
+});
+
+const outboundEntries = computed<EdgeSummary[]>(() => {
+  if (props.detail.outbound_edges && props.detail.outbound_edges.length) {
+    return props.detail.outbound_edges;
+  }
+  return props.detail.outbound.map((id) => ({ id, relation: "link" }));
+});
 
 const breadcrumbParts = computed(() => {
   const parts = props.detail.id.split("/").filter(Boolean);
@@ -251,6 +267,14 @@ function handleEditorKeydown(e: KeyboardEvent): void {
           <span class="prop-key">trust</span>
           <span class="prop-val mono">{{ detail.trust }}</span>
         </div>
+        <div v-if="detail.pending_proposals && detail.pending_proposals > 0" class="prop-row">
+          <span class="prop-key">conflicts</span>
+          <span class="prop-val">
+            <span class="mm-meta-pill tone-conflict"
+              >{{ detail.pending_proposals }} pending review</span
+            >
+          </span>
+        </div>
         <div v-if="detail.code_refs && detail.code_refs.length" class="prop-row">
           <span class="prop-key">code_refs</span>
           <span class="prop-tags">
@@ -307,6 +331,15 @@ function handleEditorKeydown(e: KeyboardEvent): void {
           @click="emit('impact', 2)"
         >
           2-hop
+        </button>
+        <button
+          type="button"
+          class="ghost-btn compact"
+          :class="{ active: Boolean(impactStrongOnly) }"
+          title="Only trace strong OKF v0.4 contract edges (depends_on, constrains, supersedes, conflicts_with)"
+          @click="emit('toggle-impact-strong')"
+        >
+          Strong
         </button>
         <button
           v-if="hasImpact"
@@ -377,52 +410,90 @@ function handleEditorKeydown(e: KeyboardEvent): void {
       <div class="links-list">
         <template v-if="linksTab === 'inbound'">
           <button
-            v-for="id in detail.inbound"
-            :key="`in-${id}`"
+            v-for="(edge, idx) in inboundEntries"
+            :key="`in-${edge.id}-${edge.semantic || idx}`"
             type="button"
             class="link-row"
-            @mouseenter="emit('hover-node', id)"
+            :class="{ 'has-meta': Boolean(edge.semantic || edge.when || edge.why) }"
+            @mouseenter="emit('hover-node', edge.id)"
             @mouseleave="emit('hover-node', null)"
             @click="
               emit('hover-node', null);
-              emit('navigate', id);
+              emit('navigate', edge.id);
             "
           >
-            <span class="link-row-left">
-              <span
-                class="legend-swatch"
-                :style="{ background: colorForType(nodeMeta(id).type, props.theme ?? 'dark') }"
-              ></span>
-              <span class="link-row-name">{{ nodeMeta(id).label }}</span>
+            <span class="link-row-top">
+              <span class="link-row-left">
+                <span
+                  class="legend-swatch"
+                  :style="{
+                    background: colorForType(nodeMeta(edge.id).type, props.theme ?? 'dark'),
+                  }"
+                ></span>
+                <span class="link-row-name">{{ nodeMeta(edge.id).label }}</span>
+                <span
+                  v-if="edge.semantic && edge.semantic !== 'related'"
+                  class="sem-badge"
+                  :class="`sem-${edge.semantic}`"
+                  >{{ edge.semantic }}</span
+                >
+              </span>
+              <span class="link-row-id">{{ edge.id }}</span>
             </span>
-            <span class="link-row-id">{{ id }}</span>
+            <span v-if="edge.when || edge.why" class="link-row-meta">
+              <span v-if="edge.when" class="link-meta-chip"
+                ><strong>when:</strong> {{ edge.when }}</span
+              >
+              <span v-if="edge.why" class="link-meta-chip"
+                ><strong>why:</strong> {{ edge.why }}</span
+              >
+            </span>
           </button>
-          <div v-if="!detail.inbound.length" class="links-empty">No linked mentions yet</div>
+          <div v-if="!inboundEntries.length" class="links-empty">No linked mentions yet</div>
         </template>
 
         <template v-else>
           <button
-            v-for="id in detail.outbound"
-            :key="`out-${id}`"
+            v-for="(edge, idx) in outboundEntries"
+            :key="`out-${edge.id}-${edge.semantic || idx}`"
             type="button"
             class="link-row"
-            @mouseenter="emit('hover-node', id)"
+            :class="{ 'has-meta': Boolean(edge.semantic || edge.when || edge.why) }"
+            @mouseenter="emit('hover-node', edge.id)"
             @mouseleave="emit('hover-node', null)"
             @click="
               emit('hover-node', null);
-              emit('navigate', id);
+              emit('navigate', edge.id);
             "
           >
-            <span class="link-row-left">
-              <span
-                class="legend-swatch"
-                :style="{ background: colorForType(nodeMeta(id).type, props.theme ?? 'dark') }"
-              ></span>
-              <span class="link-row-name">{{ nodeMeta(id).label }}</span>
+            <span class="link-row-top">
+              <span class="link-row-left">
+                <span
+                  class="legend-swatch"
+                  :style="{
+                    background: colorForType(nodeMeta(edge.id).type, props.theme ?? 'dark'),
+                  }"
+                ></span>
+                <span class="link-row-name">{{ nodeMeta(edge.id).label }}</span>
+                <span
+                  v-if="edge.semantic && edge.semantic !== 'related'"
+                  class="sem-badge"
+                  :class="`sem-${edge.semantic}`"
+                  >{{ edge.semantic }}</span
+                >
+              </span>
+              <span class="link-row-id">{{ edge.id }}</span>
             </span>
-            <span class="link-row-id">{{ id }}</span>
+            <span v-if="edge.when || edge.why" class="link-row-meta">
+              <span v-if="edge.when" class="link-meta-chip"
+                ><strong>when:</strong> {{ edge.when }}</span
+              >
+              <span v-if="edge.why" class="link-meta-chip"
+                ><strong>why:</strong> {{ edge.why }}</span
+              >
+            </span>
           </button>
-          <div v-if="!detail.outbound.length" class="links-empty">No outgoing links</div>
+          <div v-if="!outboundEntries.length" class="links-empty">No outgoing links</div>
         </template>
       </div>
     </div>

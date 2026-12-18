@@ -129,6 +129,20 @@ async function handleImpact(hops: number): Promise<void> {
   }
 }
 
+async function handleToggleImpactStrong(): Promise<void> {
+  const nextStrong = !store.impactStrongOnly;
+  store.impactStrongOnly = nextStrong;
+  if (store.impactTargetId && store.impactHops) {
+    try {
+      await store.runImpact(store.impactHops, nextStrong);
+    } catch (err) {
+      ElMessage.error(
+        `Impact analysis failed: ${err instanceof Error ? err.message : String(err)}`
+      );
+    }
+  }
+}
+
 function fitView(): void {
   if (store.viewMode === "cards") {
     mindmapRef.value?.zoomToFit();
@@ -794,6 +808,7 @@ onBeforeUnmount(() => {
         :theme="store.theme"
         :has-impact="Boolean(store.impactTargetId)"
         :active-impact-hops="store.impactHops"
+        :impact-strong-only="store.impactStrongOnly"
         :is-local-root="store.localGraphRootId === store.selectedNodeId"
         :can-go-back="store.canGoBack"
         :can-go-forward="store.canGoForward"
@@ -803,6 +818,7 @@ onBeforeUnmount(() => {
         @hover-node="(id) => (store.externalHoverNodeId = id)"
         @save="handleSaveNode"
         @impact="handleImpact"
+        @toggle-impact-strong="handleToggleImpactStrong"
         @clear-impact="store.clearImpact"
         @toggle-local="handleToggleLocal"
         @back="handleBack"

@@ -1,5 +1,22 @@
 export type QualityLevel = "low" | "medium" | "high";
 export type ViewMode = "2d" | "3d" | "cards";
+export type RelationType =
+  "depends_on" | "constrains" | "supersedes" | "conflicts_with" | "evidenced_by" | "related";
+
+export interface OKFRelation {
+  target: string;
+  type: RelationType | string;
+  when?: string | null;
+  why?: string | null;
+}
+
+export interface EdgeSummary {
+  id: string;
+  relation: "link" | "hierarchy" | "citation";
+  semantic?: RelationType | string | null;
+  when?: string | null;
+  why?: string | null;
+}
 
 export interface GraphNode {
   id: string;
@@ -20,6 +37,7 @@ export interface GraphNode {
   status?: string | null;
   code_refs?: string[];
   summary?: string;
+  conflict_count?: number;
   x?: number;
   y?: number;
   z?: number;
@@ -33,6 +51,9 @@ export interface GraphEdge {
   target: string | GraphNode;
   relation: "link" | "hierarchy" | "citation";
   weight: number;
+  semantic?: RelationType | string | null;
+  when?: string | null;
+  why?: string | null;
 }
 
 export interface GraphStats {
@@ -66,10 +87,14 @@ export interface NodeDetail {
   trust?: "verified" | "generated" | null;
   status?: string | null;
   code_refs?: string[];
+  relations?: OKFRelation[];
   content: string;
   line_count: number;
   inbound: string[];
   outbound: string[];
+  inbound_edges?: EdgeSummary[];
+  outbound_edges?: EdgeSummary[];
+  pending_proposals?: number;
   readonly: boolean;
 }
 
@@ -77,6 +102,9 @@ export interface ImpactItem {
   id: string;
   hop: number;
   relation: "link" | "citation";
+  semantic?: RelationType | string | null;
+  when?: string | null;
+  why?: string | null;
   path: string;
   owner: string;
   label: string;

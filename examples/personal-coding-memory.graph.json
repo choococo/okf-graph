@@ -189,12 +189,62 @@
     { "source": "index", "target": "playbooks/release_checklist", "relation": "hierarchy", "weight": 1 },
     { "source": "profile/preferences", "target": "playbooks/release_checklist", "relation": "link", "weight": 1 },
     { "source": "profile/environment", "target": "gotchas/nvm_node22", "relation": "link", "weight": 1 },
-    { "source": "projects/okf_memory", "target": "projects/okf_core", "relation": "link", "weight": 1 },
-    { "source": "projects/okf_memory", "target": "gotchas/uv_editable_source", "relation": "link", "weight": 1 },
-    { "source": "projects/okf_graph", "target": "projects/okf_core", "relation": "link", "weight": 1 },
-    { "source": "projects/okf_graph", "target": "gotchas/nvm_node22", "relation": "link", "weight": 1 },
-    { "source": "projects/okf_core", "target": "gotchas/uv_editable_source", "relation": "link", "weight": 1 },
-    { "source": "playbooks/release_checklist", "target": "profile/preferences", "relation": "link", "weight": 1 },
-    { "source": "projects/okf_memory", "target": "journals/2026-12", "relation": "link", "weight": 1 }
+    {
+      "source": "projects/okf_memory",
+      "target": "projects/okf_core",
+      "relation": "link",
+      "weight": 2,
+      "semantic": "depends_on",
+      "when": "Any core schema or parser change",
+      "why": "okf-memory embeds core graph & BM25F contracts"
+    },
+    {
+      "source": "projects/okf_memory",
+      "target": "gotchas/uv_editable_source",
+      "relation": "link",
+      "weight": 2,
+      "semantic": "constrains",
+      "when": "Installing or testing editable Python packages",
+      "why": "Avoids stale wheel mismatch under uv"
+    },
+    {
+      "source": "projects/okf_graph",
+      "target": "projects/okf_core",
+      "relation": "link",
+      "weight": 2,
+      "semantic": "depends_on",
+      "when": "Exporting /api/graph or /api/node payloads",
+      "why": "Frontend types follow GraphExport v0.1 + OKF v0.4 semantic edges"
+    },
+    {
+      "source": "projects/okf_graph",
+      "target": "gotchas/nvm_node22",
+      "relation": "link",
+      "weight": 2,
+      "semantic": "constrains",
+      "when": "Running Vite 6 build, ESLint 9, or Vitest",
+      "why": "Node 18 breaks modern Vite/Vitest ESM loaders"
+    },
+    {
+      "source": "projects/okf_core",
+      "target": "gotchas/uv_editable_source",
+      "relation": "link",
+      "weight": 1
+    },
+    {
+      "source": "playbooks/release_checklist",
+      "target": "profile/preferences",
+      "relation": "link",
+      "weight": 1
+    },
+    {
+      "source": "projects/okf_memory",
+      "target": "journals/2026-12",
+      "relation": "link",
+      "weight": 1.2,
+      "semantic": "evidenced_by",
+      "when": "Auditing recent quality triad & security hardening decisions",
+      "why": "Session journal records real CI & visual QA evidence"
+    }
   ]
 }

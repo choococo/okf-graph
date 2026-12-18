@@ -76,6 +76,7 @@ export const useGraphStore = defineStore("okf-graph", () => {
 
   const impactTargetId = ref<string | null>(null);
   const impactHops = ref<number | null>(null);
+  const impactStrongOnly = ref(false);
   const impactHopsMap = ref<Map<string, number>>(new Map());
   const impactItems = ref<ImpactItem[]>([]);
   const impactSummary = ref("");
@@ -406,6 +407,25 @@ export const useGraphStore = defineStore("okf-graph", () => {
         ? (demoDrafts.value[node.id] ?? fallbackMd)
         : `# ${node.label}\n\n_Imported Graph JSON mode (read-only). Connect to an OKF API backend to edit Markdown live._`;
 
+    const inboundEdges = (rawGraph.value?.links ?? [])
+      .filter((l) => l.relation !== "hierarchy" && endpointId(l.target) === node.id)
+      .map((l) => ({
+        id: endpointId(l.source),
+        relation: l.relation,
+        semantic: l.semantic ?? null,
+        when: l.when ?? null,
+        why: l.why ?? null,
+      }));
+    const outboundEdges = (rawGraph.value?.links ?? [])
+      .filter((l) => l.relation !== "hierarchy" && endpointId(l.source) === node.id)
+      .map((l) => ({
+        id: endpointId(l.target),
+        relation: l.relation,
+        semantic: l.semantic ?? null,
+        when: l.when ?? null,
+        why: l.why ?? null,
+      }));
+
     activeDetail.value = {
       id: node.id,
       path: node.path,
@@ -423,12 +443,11 @@ export const useGraphStore = defineStore("okf-graph", () => {
       code_refs: node.code_refs ?? [],
       content,
       line_count: content.split("\n").length,
-      inbound: (rawGraph.value?.links ?? [])
-        .filter((l) => endpointId(l.target) === node.id)
-        .map((l) => endpointId(l.source)),
-      outbound: (rawGraph.value?.links ?? [])
-        .filter((l) => endpointId(l.source) === node.id)
-        .map((l) => endpointId(l.target)),
+      inbound: [...new Set(inboundEdges.map((e) => e.id))],
+      outbound: [...new Set(outboundEdges.map((e) => e.id))],
+      inbound_edges: inboundEdges,
+      outbound_edges: outboundEdges,
+      pending_proposals: node.conflict_count ?? 0,
       readonly: sourceMode.value === "imported",
     };
     if (embedMode.value) {
@@ -502,18 +521,21 @@ export const useGraphStore = defineStore("okf-graph", () => {
     return id;
   }
 
-  async function runImpact(hops: number): Promise<void> {
+  async function runImpact(hops: number, strongOnly?: boolean): Promise<void> {
     if (!selectedNodeId.value || !rawGraph.value) return;
+    const useStrong = strongOnly ?? impactStrongOnly.value;
+    impactStrongOnly.value = useStrong;
     const report =
       sourceMode.value === "api"
-        ? await fetchImpactApi(selectedNodeId.value, hops)
-        : computeLocalImpact(rawGraph.value, selectedNodeId.value, hops);
+        ? await fetchImpactApi(selectedNodeId.value, hops, useStrong)
+        : computeLocalImpact(rawGraph.value, selectedNodeId.value, hops, useStrong);
 
     impactTargetId.value = report.target;
     impactHops.value = report.hops;
     impactHopsMap.value = new Map(report.impacted.map((i) => [i.id, i.hop]));
     impactItems.value = report.impacted;
-    impactSummary.value = `"${report.target}" impacts ${report.impacted_count} downstream node(s) within ${report.hops}-hop.`;
+    const scopeLabel = useStrong ? " (strong contracts only)" : "";
+    impactSummary.value = `"${report.target}" impacts ${report.impacted_count} downstream node(s) within ${report.hops}-hop${scopeLabel}.`;
     if (embedMode.value) {
       emitEmbedEvent(
         {
@@ -573,6 +595,7 @@ export const useGraphStore = defineStore("okf-graph", () => {
     saving,
     impactTargetId,
     impactHops,
+    impactStrongOnly,
     impactHopsMap,
     impactItems,
     impactSummary,

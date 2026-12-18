@@ -460,6 +460,13 @@ defineExpose({
           >
             <span>{{ item.node.code_refs.length }} code</span>
           </span>
+          <span
+            v-if="item.node.conflict_count && item.node.conflict_count > 0"
+            class="mm-meta-pill tone-conflict"
+            :title="`${item.node.conflict_count} conflict(s) or pending review proposal(s)`"
+          >
+            <span>{{ item.node.conflict_count }} conflict</span>
+          </span>
         </div>
 
         <div class="mm-card-foot">

@@ -130,8 +130,19 @@ export async function updateNodeApi(
   };
 }
 
-export async function fetchImpactApi(nodeId: string, hops: number): Promise<ImpactReport> {
-  const res = await fetch(apiUrl(`/api/impact?id=${encodeURIComponent(nodeId)}&hops=${hops}`));
+export async function fetchImpactApi(
+  nodeId: string,
+  hops: number,
+  strongOnly = false
+): Promise<ImpactReport> {
+  const params = new URLSearchParams({
+    id: nodeId,
+    hops: String(hops),
+  });
+  if (strongOnly) {
+    params.set("strong_only", "1");
+  }
+  const res = await fetch(apiUrl(`/api/impact?${params.toString()}`));
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   return (await res.json()) as ImpactReport;
 }
